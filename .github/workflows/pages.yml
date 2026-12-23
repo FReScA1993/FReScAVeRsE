@@ -39,7 +39,7 @@ jobs:
               p=Path(name)
               if p.is_file() and not p.is_symlink(): copyfile(p,root/name)
               elif name in required: raise SystemExit('Missing public asset: '+name)
-          routes={'library','about','admin'}
+          routes={'library','about','admin','login'}
           registry=json.loads(Path('routes.json').read_text(encoding='utf-8'))
           assert isinstance(registry,dict) and 1<=len(registry)<=120
           for work,chapters in registry.items():
