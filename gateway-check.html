@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>FReScAVeRsE staging diagnostic</title>
+<label>Gateway address <input type="url" id="gateway"></label><button id="test">Check owner staging</button><pre id="out" role="status"></pre>
+<script type="module">
+import {connectGateway} from './fv-gateway-client.mjs';
+const out=document.getElementById('out');
+document.getElementById('test').onclick=async()=>{
+ out.textContent='Checking…';let c;
+ try{
+   c=await connectGateway(document.getElementById('gateway').value);
+   out.textContent+='\nTransport connected.';
+   try{await c.call('state',{},'');throw Error('UNAUTHENTICATED_ALLOWED')}catch(e){if(e.message!=='LOGIN')throw e;out.textContent+='\nSigned-out catalog rejected.'}
+   const d=await c.call('pagesOwner',{},'');
+   if(!d?.owner||!d.token)throw Error('OWNER_NOT_VERIFIED');
+   const state=await c.call('state',{},d.token);if(!state.owner)throw Error('OWNER_STATE_MISMATCH');
+   out.textContent+='\nOwner verified. The existing catalog resolved.';
+   await c.call('logout',{},d.token);
+   try{await c.call('state',{},d.token);throw Error('LOGOUT_FAILED')}catch(e){if(e.message!=='LOGIN')throw e;out.textContent+='\nSign-out revoked the session.'}
+ }catch(e){out.textContent+='\nStopped: '+e.message}finally{c?.close()}
+};
+</script>
