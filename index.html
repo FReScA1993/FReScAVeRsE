@@ -553,8 +553,31 @@ function auth(note){
  const invitation=n('section','invitation-threshold');
  const copy=n('p');add(copy,n('strong',null,'كل حكاية وراها باب.'),n('span',null,'لو حابب تفتحه، البداية رسالة.'));
  const whatsapp=n('a','whatsapp-invite');whatsapp.href='https://wa.me/fresca_93';whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
- const bubble=S('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'});
- bubble.append(S('path',{d:'M20.5 11.5a7.5 7.5 0 0 1-7.5 7.5H9l-4.5 2v-4.7a7.5 7.5 0 0 1 6-12.3H13a7.5 7.5 0 0 1 7.5 7.5Z M9 11.5h.01 M12.5 11.5h.01 M16 11.5h.01'}));
+ /* Tabler Icons: brand-whatsapp (outline) — https://tabler.io/icons/icon/brand-whatsapp
+MIT License
+
+Copyright (c) 2020-2026 Paweł Kuna
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ */
+ const bubble=S('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',class:'icon-tabler-brand-whatsapp'});
+ bubble.append(S('path',{stroke:'none',d:'M0 0h24v24H0z',fill:'none'}),S('path',{d:'M3 21l1.65 -3.8a9 9 0 1 1 3.4 2.9l-5.05 .9'}),S('path',{d:'M9 10a.5 .5 0 0 0 1 0v-1a.5 .5 0 0 0 -1 0v1a5 5 0 0 0 5 5h1a.5 .5 0 0 0 0 -1h-1a.5 .5 0 0 0 0 1'}));
  add(whatsapp,bubble,n('span',null,'كلّمنا على واتساب'));add(box,add(invitation,copy,whatsapp));
  const defaultIcon=n('img');defaultIcon.src=BOOT_BRAND.icon;defaultIcon.alt='FReScAVeRsE';$('#homeBtn').replaceChildren(defaultIcon);
  for(const rel of ['icon','apple-touch-icon'])if(!document.querySelector('link[rel="'+rel+'"]')){const l=n('link');l.rel=rel;l.href=BOOT_BRAND.install;document.head.append(l)}
