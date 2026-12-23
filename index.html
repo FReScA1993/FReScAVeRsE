@@ -999,7 +999,8 @@ async function work(id,q){
  const root=n('section','workhero'),side=n('div','work-copy'),im=n('img','scene'), logo=n('img');im.alt='';logo.alt='';
  if(!w.art)im.hidden=true;
  if(w.art){const prev=BOOT_BRAND.workPreview[id];if(prev){im.src=prev;im.classList.add('ready')}loadImage(im,asset(w.art,id)).catch(()=>{});}
- if(w.logo){logo.className='work-emblem';loadImage(logo,asset(w.logo,id)).catch(()=>{});side.append(logo)}
+ if(id==='master'){logo.className='work-emblem master-approved-emblem';logo.src='./master-code-zero-dark.webp';logo.decoding='async';side.append(logo)}
+ else if(w.logo){logo.className='work-emblem';loadImage(logo,asset(w.logo,id)).catch(()=>{});side.append(logo)}
  add(side,b('رجوع للعالم',()=>go('home'),'back'),display(w.title,'work-'+w.id,w.id),n('p',null,w.desc),
  add(n('div','work-actions'),shape('رواية',id,()=>go('work/'+id+'/novel'),!w.novel),shape('مانجا',id,()=>go('work/'+id+'/manga'),!w.manga.length)),
  !w.manga.length?n('small','quiet','المانجا غير متاحة للقراءة حاليًا.'):null);
