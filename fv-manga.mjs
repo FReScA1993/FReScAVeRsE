@@ -2,8 +2,9 @@ import {getDocument, GlobalWorkerOptions, PDFDataRangeTransport} from './fv-pdf.
 GlobalWorkerOptions.workerSrc = new URL('./fv-pdf.worker.min.mjs', import.meta.url).href;
 const chunk = 512 * 1024;
 const arabic = new Intl.NumberFormat('ar-EG', {useGrouping:false});
-export async function showManga({area,length,signal,read,onFatal}){
+export async function showManga({area,length,signal,read,individual,onFatal}){
  const tasks = new Map();
+ const opening = new Set();
  const canvases = new Map();
  const waiting = [];
  const inView = new Set();
@@ -13,6 +14,7 @@ export async function showManga({area,length,signal,read,onFatal}){
   if(stopped)return;
   stopped=true;clearTimeout(resizeTimer);observer?.disconnect();resize?.disconnect();
   for(const x of tasks.values())x.cancel();
+  for(const pending of opening)Promise.resolve(pending.destroy()).catch(()=>{});
   Promise.resolve(task?.destroy()).catch(()=>{});
  }
  signal.addEventListener('abort',stop,{once:true});
@@ -36,21 +38,52 @@ export async function showManga({area,length,signal,read,onFatal}){
    })().catch(err=>{if(!c.signal.aborted)fatal(err);}).finally(()=>{this.controllers.delete(c);signal.removeEventListener('abort',forward);});
   }
  }
- const range=new Ranges();
- task=getDocument({range,length,rangeChunkSize:chunk,disableAutoFetch:true,disableStream:true,
-  isEvalSupported:false,enableXfa:false,useSystemFonts:true,disableFontFace:false});
- const doc=await task.promise;
- if(stopped)return;
- if(!doc.numPages||doc.numPages>500)throw Error('INVALID');
- const first=await doc.getPage(1);
- if(stopped)return;
- const v=first.getViewport({scale:1});
+ const baseOptions={isEvalSupported:false,enableXfa:false,useSystemFonts:true,disableFontFace:false};
+ let doc, first, count, v;
+ const held=new Map();
+ let front=0,warming=false;
+ function stored(i){
+  if(!held.has(i)){
+   const entry={ready:false,promise:null};
+   entry.promise=individual.read(i,signal).then(v=>{entry.ready=true;return v;}).catch(e=>{held.delete(i);throw e;});
+   entry.promise.catch(()=>{});held.set(i,entry);
+  }
+  return held.get(i).promise;
+ }
+ async function warm(from){
+  if(!individual||stopped)return;
+  front=from;
+  for(const i of held.keys())if(i<from-2||i>from+5){if(held.get(i)?.ready)held.delete(i);}
+  if(warming)return;
+  warming=true;
+  try{
+   let i=from+1;
+   while(!stopped&&i<=count&&i<=front+4){
+    if(i<front)i=front+1;
+    try{await stored(i);}catch(_){break;}
+    i++;
+   }
+  }finally{warming=false;}
+ }
+ if(individual){
+  count=individual.count;v={width:individual.width,height:individual.height};
+ }else{
+  const range=new Ranges();
+  task=getDocument({...baseOptions,range,length,rangeChunkSize:chunk,disableAutoFetch:true,disableStream:true});
+  doc=await task.promise;
+  if(stopped)return;
+  count=doc.numPages;first=await doc.getPage(1);
+  if(stopped)return;
+  v=first.getViewport({scale:1});
+ }
+ if(!Number.isInteger(count)||count<1||count>500||!v.width||!v.height)throw Error('INVALID');
  const stack=document.createElement('div');stack.className='manga-page-stack';
  const pages=[];
- for(let i=1;i<=doc.numPages;i++){
+ for(let i=1;i<=count;i++){
   const slot=document.createElement('div');slot.className='manga-page-slot';slot.dataset.page=String(i);
-  slot.style.aspectRatio=v.width+' / '+v.height;
-  slot.setAttribute('role','img');slot.setAttribute('aria-label','صفحة '+arabic.format(i)+' من '+arabic.format(doc.numPages));
+  const size=individual?.sizes?.[i-1]||[v.width,v.height];
+  slot.style.aspectRatio=size[0]+' / '+size[1];
+  slot.setAttribute('role','img');slot.setAttribute('aria-label','صفحة '+arabic.format(i)+' من '+arabic.format(count));
   pages.push(slot);stack.append(slot);
  }
  area.replaceChildren(stack);
@@ -69,7 +102,15 @@ export async function showManga({area,length,signal,read,onFatal}){
    while(!stopped&&waiting.length){
     const i=waiting.shift(),slot=pages[i-1];
     if(!inView.has(i)&&i!==1)continue;
-    const page=i===1?first:await doc.getPage(i);
+    let one;
+    try{
+    let page;
+    if(individual){
+     const data=(await stored(i)).slice();if(stopped)break;
+     one=getDocument({...baseOptions,data});opening.add(one);
+     const single=await one.promise;if(single.numPages!==1)throw Error('INVALID');
+     page=await single.getPage(1);
+    }else page=i===1?first:await doc.getPage(i);
     if(stopped)break;
     const config=page.getViewport({scale:1});
     slot.style.aspectRatio=config.width+' / '+config.height;
@@ -88,6 +129,7 @@ export async function showManga({area,length,signal,read,onFatal}){
      const oldest=[...canvases.keys()].find(j=>!inView.has(j));
      if(oldest===undefined)break;evict(oldest);
     }
+    }finally{if(one){opening.delete(one);await one.destroy().catch(()=>{});}}
    }
   }catch(e){if(e?.name!=='RenderingCancelledException')fatal(e);}
   finally{rendering=false;}
@@ -95,12 +137,12 @@ export async function showManga({area,length,signal,read,onFatal}){
  observer=new IntersectionObserver(records=>{
   for(const r of records){
    const i=Number(r.target.dataset.page);
-   if(r.isIntersecting){inView.add(i);schedule(i);}
+   if(r.isIntersecting){inView.add(i);schedule(i);void warm(i);}
    else{inView.delete(i);const k=waiting.indexOf(i);if(k>=0)waiting.splice(k,1);if(canvases.size>5)evict(i);}
   }
  },{root:area,rootMargin:'35% 0px',threshold:0});
  for(const slot of pages)observer.observe(slot);
- inView.add(1);schedule(1);
+ inView.add(1);if(individual){void stored(1).catch(()=>{});void warm(1);}schedule(1);
  let last=stack.clientWidth;
  resize=new ResizeObserver(()=>{
   const w=stack.clientWidth;if(Math.abs(w-last)<30)return;last=w;

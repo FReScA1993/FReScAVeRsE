@@ -405,7 +405,7 @@ const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm8
 const base64web=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const newNonce=()=>base64web(crypto.getRandomValues(new Uint8Array(32)));
 async function rpc(method,payload={},signal){
- const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:method==='pdfPart'?42000:17000);
+ const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:['pdfPart','pilotPage'].includes(method)?42000:17000);
  if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
  try{
    const result=await fetch(PAGES_API,{method:'POST',body:new URLSearchParams({action:'pages-rpc',body:JSON.stringify({method,payload,token:session})}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
@@ -1115,7 +1115,7 @@ function privateDocument(p){
  const value=rpc('pdfInfo',{...p,nativeOnly:true,inline:true}).then(m=>{
   if(m.transport==='direct'||m.transport==='stream'){
    if(!Number.isInteger(m.length)||m.length<6||m.length>550000000||m.transport==='direct'&&m.length>96*1048576)throw Error('FILE_TOO_LARGE');
-   return {title:m.title,rev:m.rev,length:m.length,direct:m.transport==='direct',stream:m.transport==='stream'};
+   return {title:m.title,rev:m.rev,length:m.length,pilotSplit:m.pilotSplit,direct:m.transport==='direct',stream:m.transport==='stream'};
   }
   throw Error('UNAVAILABLE');
  }).catch(e=>{if(privateDocMemo.get(key)?.value===value)privateDocMemo.delete(key);throw e});
@@ -1172,7 +1172,16 @@ async function reader(id,kind,chapter,q){
    const {showManga}=await import('./fv-manga.mjs');
    if(finished||q!==epoch)return;
    const failure=e=>{if(!finished&&q===epoch){clean();fail(e)}};
-   await showManga({area,length:meta.length,signal:ctl.signal,onFatal:failure,read:async(begin,end,signal)=>{
+   let individual=null;
+   if(owner&&id==='master'&&p.chapter===6){
+    const m=meta.pilotSplit;
+    if(m?.count===21&&m.width===480&&m.height===720&&Array.isArray(m.sizes)){
+     area.dataset.trial='private-split';
+     individual={...m,read:async(page,signal)=>{const r=await rpc('pilotPage',{...p,rev:meta.rev,page},signal);return bytes(r.base64);}};
+    }
+   }
+   if(finished||q!==epoch)return;
+   await showManga({area,length:meta.length,individual,signal:ctl.signal,onFatal:failure,read:async(begin,end,signal)=>{
     const data=await rpc('pdfPart',{...p,rev:meta.rev,begin,end},signal);return bytes(data.base64);
    }});
    if(!finished)timer=setInterval(async()=>{try{
