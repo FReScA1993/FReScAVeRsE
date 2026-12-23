@@ -1319,7 +1319,17 @@ function coverImageBytes(buf,type){
  if(type==='image/png')return buf.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>buf[i]===v);
  return buf.length>=12&&[82,73,70,70,0,0,0,0,87,69,66,80].every((v,i)=>(i>=4&&i<=7)||buf[i]===v);
 }
-function coverShelf(q){
+function coverArtKey(p){return p.kind==='library'?'library:'+p.id:'chapter:'+p.id+':'+p.chapter}
+function primeCoverShelf(items){
+ const controller=new AbortController(),prior=cleanup;
+ const stop=()=>controller.abort();
+ cleanup=()=>{stop();prior()};
+ const keys=new Map(items.map((p,i)=>[coverArtKey(p),i]));
+ const ready=rpc('cardArtBatch',{items},controller.signal)
+  .then(r=>Array.isArray(r?.arts)&&r.arts.length===items.length?r.arts:null).catch(()=>null);
+ return {keys,ready,stop};
+}
+function coverShelf(q,primed=null){
  const abort=new AbortController(),targets=new Map(),queue=[],urls=new Set();
  let active=0,closed=false;
  const obs=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
@@ -1327,7 +1337,7 @@ function coverShelf(q){
   pump();
  },{rootMargin:'160px'}):null;
  function close(){
-  closed=true;abort.abort();obs?.disconnect();targets.clear();queue.length=0;
+  closed=true;primed?.stop();abort.abort();obs?.disconnect();targets.clear();queue.length=0;
   for(const src of urls)URL.revokeObjectURL(src);urls.clear();
  }
  cleanup=close;
@@ -1343,7 +1353,7 @@ function coverShelf(q){
    src=URL.createObjectURL(new Blob([body],{type:data.type}));urls.add(src);
    const img=n('img');img.alt='';img.setAttribute('aria-hidden','true');img.decoding='async';img.src=src;
    await img.decode();
-   if(valid()&&x.frame.isConnected){x.frame.replaceChildren(img);if(x.frame.closest('[data-cover-fit=bleed]'))x.frame.style.setProperty('--fv-cover-bleed','url('+src+')');x.frame.dataset.art='ready';src=null;}
+   if(valid()&&x.frame.isConnected){x.frame.replaceChildren(img);if(x.frame.closest('[data-cover-fit=bleed]'))x.frame.style.setProperty('--fv-cover-bleed','url('+src+')');x.frame.dataset.art='ready';src=null;return true;}
   }catch(_){}
   finally{if(src){URL.revokeObjectURL(src);urls.delete(src)}}
  }
@@ -1372,7 +1382,10 @@ function coverShelf(q){
  return (frame,payload)=>{
   if(!payload)return;
   const x={frame,payload};
-  if(obs){targets.set(frame,x);obs.observe(frame)}else{queue.push(x);pump()}
+  const enqueue=()=>{if(!valid())return;if(obs){targets.set(frame,x);obs.observe(frame)}else{queue.push(x);pump()}};
+  const first=primed?.keys.get(coverArtKey(payload));
+  if(first===undefined)enqueue();
+  else primed.ready.then(async data=>{if(!valid())return;if(!await render(x,data?.[first]))enqueue()}).catch(enqueue);
  };
 }
 function coverCard({className,title,ordinal='',enabled=true,payload=null,onClick,observe,artNumber=0}){
@@ -1393,8 +1406,9 @@ function coverCard({className,title,ordinal='',enabled=true,payload=null,onClick
 const chapterOrdinal=['','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
 async function manga(id,q){
  const x=shell();add(x,n('p','quiet','جاري تحميل الفصول…'));
+ const primed=id==='master'?primeCoverShelf([1,2,3,4].map(chapter=>({kind:'chapter',id,chapter}))):null;
  const w=await rpc('work',{id});if(q!==epoch)return;
- const g=n('div','chapter-grid cover-shelf'),observe=coverShelf(q);
+ const g=n('div','chapter-grid cover-shelf'),observe=coverShelf(q,primed);
  for(const c of w.manga){
   const i=Number(c.number);if(!Number.isSafeInteger(i)||i<1||i>999)continue;
   const a=coverCard({className:'chapter',title:c.title,ordinal:'الفصل '+(chapterOrdinal[i]||coverNumerals.format(i)),observe,artNumber:id==='master'&&i<=12?i:0,
@@ -1409,8 +1423,9 @@ async function manga(id,q){
  x.replaceChildren(b('رجوع للعمل',()=>go('work/'+id),'back'),title,display('فصول المانجا','chapters','','h2'),g.children.length?g:n('p','quiet','مفيش فصول متاحة حاليًا.'));
 }
 async function library(q){
- const x=shell(),data=await rpc('state');if(q!==epoch)return;
- const list=n('div','library cover-shelf'),observe=coverShelf(q);
+ const x=shell(),primed=primeCoverShelf(Object.keys(workType).map(id=>({kind:'library',id})));
+ const data=await rpc('state');if(q!==epoch)return;
+ const list=n('div','library cover-shelf'),observe=coverShelf(q,primed);
  for(const w of data.rows.filter(x=>x.on)){
   const enabled=!!w.open;
   list.append(coverCard({className:'tile',title:w.title,enabled,observe,artNumber:workType[w.id]||0,
