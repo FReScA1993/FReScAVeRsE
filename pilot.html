@@ -371,7 +371,12 @@ html{background-color:#09121f}
 .invitation-threshold .whatsapp-invite:is(:hover,:focus-visible){background:#0377F21C;border-color:var(--blue);outline:2px solid var(--blue);outline-offset:2px}
 .invitation-threshold .whatsapp-invite svg{width:21px;height:21px;flex:none;color:var(--blue)}
 </style>
-</head><body><a class="skip" href="#content">تخطّي إلى المحتوى</a>
+<style>
+.document-field.manga-progressive{overflow:auto;overscroll-behavior:contain;background:#101721;touch-action:pan-y pinch-zoom}
+.manga-page-stack{width:min(100%,950px);margin-inline:auto;display:grid;gap:12px;min-width:0}
+.manga-page-slot{background:#161f2c;overflow:hidden;width:100%}
+.manga-page-slot canvas{display:block;width:100%;height:auto}
+</style></head><body><a class="skip" href="#content">تخطّي إلى المحتوى</a>
 <header><button class="brand" id="homeBtn" aria-label="الصفحة الرئيسية"></button><button id="menuBtn" class="hamb" aria-label="القائمة" aria-expanded="false" hidden><i></i><i></i><i></i></button></header>
 <nav id="nav" hidden aria-label="القائمة"><button data-route="library">المكتبة</button><button data-route="about">من نحن</button><button data-route="admin" hidden>الإدارة</button><button id="logout">تسجيل الخروج</button><button type="button" id="appRefresh" class="portal-refresh"><svg class="gate-refresh-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path class="outer" d="M6 21C3 15 7 7 13 5l2-2 2 2c4 0 8 2 10 5M27 17c0 6-6 12-12 11l-2 1-2-2C8 26 7 25 6 24"/><path class="inner" d="M22 9c-3-2-7-2-10 1-4 3-4 9 0 12s11 1 12-4m-6 0h7v6" stroke-linecap="round" stroke-linejoin="round"/><circle class="pulse" cx="16" cy="15.5" r="1.7"/></svg><span>تحديث التطبيق</span></button></nav>
 <main id="content" tabindex="-1"></main><div id="announce" class="sr" role="status" aria-live="polite"></div>
@@ -1162,6 +1167,19 @@ async function reader(id,kind,chapter,q){
   const meta=await privateDocument(p);
   if(finished||q!==epoch)return;
   mast.prepend(display(meta.title,kind==='manga'?'ch-'+p.chapter:'work-'+id,id,'h1'));
+  if(kind==='manga'&&meta.length>0){
+   area.classList.add('manga-progressive');
+   const {showManga}=await import('./fv-manga.mjs');
+   if(finished||q!==epoch)return;
+   const failure=e=>{if(!finished&&q===epoch){clean();fail(e)}};
+   await showManga({area,length:meta.length,signal:ctl.signal,onFatal:failure,read:async(begin,end,signal)=>{
+    const data=await rpc('pdfPart',{...p,rev:meta.rev,begin,end},signal);return bytes(data.base64);
+   }});
+   if(!finished)timer=setInterval(async()=>{try{
+    const d=await rpc('readerCheck',p);if(!finished&&d.rev!==meta.rev){privateDocMemo.delete(JSON.stringify(p));go(route,false)}
+   }catch(e){if(!finished){clean();fail(e)}}},12000);
+   return;
+  }
   const frame=n('iframe','document-preview');frame.title=meta.title;frame.referrerPolicy='no-referrer';
   if(meta.direct){
    const file=await documentBlob(meta,p,ctl.signal);
