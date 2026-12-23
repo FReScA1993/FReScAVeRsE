@@ -39,14 +39,21 @@ jobs:
               p=Path(name)
               if p.is_file() and not p.is_symlink(): copyfile(p,root/name)
               elif name in required: raise SystemExit('Missing public asset: '+name)
-          routes={'library','about','admin','login'}
+          routes={'library','about-us','about','admin','login'}
           registry=json.loads(Path('routes.json').read_text(encoding='utf-8'))
           assert isinstance(registry,dict) and 1<=len(registry)<=120
-          for work,chapters in registry.items():
-              assert re.fullmatch(r'[a-z][a-z0-9-]{1,47}',work) and work not in routes
-              assert isinstance(chapters,list) and all(type(n) is int and 1<=n<=999 for n in chapters) and len(chapters)==len(set(chapters))
-              routes.update((work,work+'/novel',work+'/manga'))
-              routes.update(f'{work}/manga/{n:02d}' for n in chapters)
+          if not all(re.fullmatch(r'phase-[a-z0-9-]{1,30}',phase) for phase in registry): registry={'phase-one':registry}
+          phases={}
+          for phase,works in registry.items():
+              assert re.fullmatch(r'phase-[a-z0-9-]{1,30}',phase) and isinstance(works,dict)
+              for work,chapters in works.items():
+                  assert re.fullmatch(r'[a-z][a-z0-9-]{1,47}',work) and work not in routes and work not in phases
+                  assert isinstance(chapters,list) and all(type(n) is int and 1<=n<=999 for n in chapters) and len(chapters)==len(set(chapters))
+                  phases[work]=phase
+                  routes.update((work,work+'/novel',work+'/manga',phase+'/'+work,phase+'/novel/'+work,phase+'/manga/'+work))
+                  routes.update(f'{work}/manga/{n:02d}' for n in chapters)
+                  routes.update(f'{phase}/manga/{work}/{n:02d}' for n in chapters)
+          (root/'routes.js').write_text('window.FV_ROUTE_PHASES=Object.freeze('+json.dumps(phases,sort_keys=True)+');',encoding='utf-8')
           for route in sorted(routes):
               file=root/route/'index.html'
               file.parent.mkdir(parents=True,exist_ok=True)
