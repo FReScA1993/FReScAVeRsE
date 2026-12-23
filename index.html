@@ -435,7 +435,7 @@ const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm8
 const base64web=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const newNonce=()=>base64web(crypto.getRandomValues(new Uint8Array(32)));
 async function rpc(method,payload={},signal){
- const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:['pdfPart','pilotPage','pageMedia'].includes(method)?42000:17000);
+ const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:['pdfPart','pageMedia','packedChapterOpen','packedChapterPart'].includes(method)?42000:17000);
  if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
  try{
    const result=await fetch(PAGES_API,{method:'POST',body:new URLSearchParams({action:'pages-rpc',body:JSON.stringify({method,payload,token:session})}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
@@ -509,6 +509,7 @@ function authenticateGooglePopup(flow){
   timer=setTimeout(()=>finish(null,Error('LOGIN')),30000);
  });
 }
+let fvColdPacked=null;
 async function startPages(){
  const source=new URL(location.href);const ticket=source.searchParams.get('fvowner'),state=source.searchParams.get('fvstate');
  pending=routeFromUrl(source);
@@ -527,6 +528,12 @@ async function startPages(){
    if(record&&!(record.until>Date.now()))reset();
    if(record?.until>Date.now()&&/^[A-Za-z0-9_-]{43}$/.test(record.token)){
      session=record.token;
+     const chapter=Number(/^work\/master\/manga\/(\d+)$/.exec(pending)?.[1]||0);
+     if(chapter>=1&&chapter<=12){
+      const ctl=new AbortController(), p={kind:'manga',id:'master',chapter};
+      const result=rpc('packedChapterOpen',p,ctl.signal);
+      result.catch(()=>{});fvColdPacked={chapter,ctl,result};
+     }
      const fresh=await rpc('state');
      finishLogin({token:record.token,owner:fresh.owner,manage:fresh.manage,until:record.until});return;
    }
@@ -655,7 +662,7 @@ function fail(e){
  const x=shell();add(x,n('h1',null,'تعذّر فتح الصفحة'),n('p','error',labels[e.message]||labels.UNAVAILABLE),b('رجوع',()=>go('home'),'back'));
 }
 function reset(){
- clean();privateDocMemo.clear();returnPoints.clear();routeReady=null;session='';sessionDeadline=0;clearTimeout(sessionTimer);owner=false;epoch++;
+ clean();if(fvColdPacked){fvColdPacked.ctl.abort();fvColdPacked=null}privateDocMemo.clear();returnPoints.clear();routeReady=null;session='';sessionDeadline=0;clearTimeout(sessionTimer);owner=false;epoch++;
  try{sessionStorage.removeItem(AUTH_KEY_NAME);localStorage.removeItem(AUTH_KEY_NAME)}catch(_){}
  for(const [k,v] of artMemo)if(!k.startsWith(':')){v.then(URL.revokeObjectURL).catch(()=>{});artMemo.delete(k)}
  $('#menuBtn').hidden=true;$('#nav').hidden=true;
@@ -1175,7 +1182,7 @@ async function work(id,q){
  const root=n('section','workhero'),side=n('div','work-copy'),im=n('img','scene'), logo=n('img');im.alt='';logo.alt='';
  if(!w.art)im.hidden=true;
  if(w.art){const prev=BOOT_BRAND.workPreview[id];if(prev){im.src=prev;im.classList.add('ready')}loadImage(im,asset(w.art,id)).catch(()=>{});}
- if(id==='master'){logo.className='work-emblem master-approved-emblem';logo.src=siteAsset('master-code-zero-dark.webp');logo.decoding='async';side.append(logo)}
+ if(id==='master'){logo.className='work-emblem master-approved-emblem';logo.decoding='async';side.append(logo);loadImage(logo,Promise.resolve(siteAsset('master-code-zero-dark.webp'))).catch(()=>{})}
  else if(w.logo){logo.className='work-emblem';loadImage(logo,asset(w.logo,id)).catch(()=>{});side.append(logo)}
  add(side,b('رجوع للعالم',()=>go('home'),'back'),display(w.title,'work-'+w.id,w.id),synopsis(w,q),
  add(n('div','work-actions'),shape('رواية',id,()=>go('work/'+id+'/novel'),!w.novel),shape('مانجا',id,()=>go('work/'+id+'/manga'),!w.manga.length)),
@@ -1315,7 +1322,7 @@ function privateDocument(p){
  const value=rpc('pdfInfo',{...p,nativeOnly:true,inline:true}).then(m=>{
   if(m.transport==='direct'||m.transport==='stream'){
    if(!Number.isInteger(m.length)||m.length<6||m.length>550000000||m.transport==='direct'&&m.length>96*1048576)throw Error('FILE_TOO_LARGE');
-   return {title:m.title,rev:m.rev,length:m.length,pilotSplit:m.pilotSplit,pagePack:m.pagePack,direct:m.transport==='direct',stream:m.transport==='stream'};
+   return {title:m.title,rev:m.rev,length:m.length,pagePack:m.pagePack,direct:m.transport==='direct',stream:m.transport==='stream'};
   }
   throw Error('UNAVAILABLE');
  }).catch(e=>{if(privateDocMemo.get(key)?.value===value)privateDocMemo.delete(key);throw e});
@@ -1355,6 +1362,64 @@ async function startPdfStream(meta,p,signal){
  signal.addEventListener('abort',close,{once:true});
  return new URL('__fv_pdf/'+key+'.pdf',base).href;
 }
+const PACKED_READER=(()=>{function good(n){return Number.isSafeInteger(n)}
+function dataOf(s){if(typeof s!=='string'||s.length>8000000)throw Error('INVALID');if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+async function mountPacked({area,meta,ctl,fetchPart,onCleanup,active,onError}){
+ const {sizes,offsets,groups,length}=meta, count=sizes?.length;
+ if(!good(count)||count<1||count>100||!Array.isArray(offsets)||offsets.length!==count+1||offsets[0]!==0||offsets.at(-1)!==length||!Array.isArray(groups)||groups.length<1||groups.length>100||groups[0]?.[1]!==1||
+ !sizes.every(s=>Array.isArray(s)&&s.length===2&&s.every(n=>good(n)&&n>0&&n<=8000)&&s[0]*s[1]<=24000000)||
+ !offsets.every((n,i)=>good(n)&&(!i||n-offsets[i-1]>=24)))throw Error('INVALID');
+ let previous=0;
+ for(const g of groups){
+  if(!Array.isArray(g)||g.length!==4||!g.every(good)||g[0]!==previous+1||g[1]<g[0]||g[1]>count||g[1]-g[0]>3||g[2]!==offsets[g[0]-1]||g[3]!==offsets[g[1]]||g[3]-g[2]>6*1048576)throw Error('INVALID');
+  previous=g[1];
+ }
+ if(previous!==count)throw Error('INVALID');
+ const urls=[],slots=[],stack=document.createElement('div');stack.className='manga-page-stack';
+ const numerals=new Intl.NumberFormat('ar-EG');
+ onCleanup(()=>{for(const uri of urls)URL.revokeObjectURL(uri);});
+ for(let i=1;i<=count;i++){
+  const slot=document.createElement('div');slot.className='manga-page-slot';
+  slot.dataset.page=String(i);slot.style.aspectRatio=sizes[i-1].join(' / ');
+  slot.setAttribute('role','img');slot.setAttribute('aria-label','صفحة '+numerals.format(i)+' من '+numerals.format(count));
+  slots.push(slot);stack.append(slot);
+ }
+ let attached=0;
+ function place(index,base64){
+  if(!active())return;
+  const [first,last,a,z]=groups[index],b=dataOf(base64);if(b.length!==z-a)throw Error('MISSING');
+  for(let page=first;page<=last;page++){
+   const x=offsets[page-1]-a,y=offsets[page]-a;
+   if(![82,73,70,70,87,69,66,80].every((n,j)=>b[x+(j<4?j:j+4)]===n))throw Error('MISSING');
+   const url=URL.createObjectURL(new Blob([b.subarray(x,y)],{type:'image/webp'}));urls.push(url);
+   const img=document.createElement('img');img.alt='';img.setAttribute('aria-hidden','true');img.draggable=false;
+   img.style.cssText='width:100%;height:auto;display:block';img.loading=page<=4?'eager':'lazy';img.decoding='async';img.src=url;
+   slots[page-1].replaceChildren(img);attached++;
+  }
+  if(attached===count)area.dataset.fastReady='true';
+ }
+ place(0,meta.cover);meta.cover='';
+ if(!active())return;
+ let next=1,fault=null;
+ async function worker(){while(active()&&!fault&&next<groups.length){
+  const i=next++;
+  try{
+    let r;try{r=await fetchPart(i,ctl.signal)}
+    catch(e){if(!active()||['LOGIN','DENIED','REVOKED','NO_ACCESS','UPDATED'].includes(e.message))throw e;
+      r=await fetchPart(i,ctl.signal);}
+    place(i,r.base64);
+  }
+  catch(e){if(!active())return;fault=e;}
+ }}
+ const warm=Promise.all(Array.from({length:Math.min(3,groups.length-1)},worker));
+ await slots[0].querySelector('img').decode();
+ if(!active())return;
+ area.replaceChildren(stack);area.dataset.fastVisible='true';
+ await warm;
+ if(fault&&active())onError(fault);
+}
+
+return {mountPacked};})();
 async function reader(id,kind,chapter,q){
  const p={id,kind,...(kind==='manga'?{chapter:Number(chapter)}:{})};
  const stage=shell('document-inline');
@@ -1364,6 +1429,27 @@ async function reader(id,kind,chapter,q){
  let timer,finished=false,blobSrc;const ctl=new AbortController();
  cleanup=()=>{finished=true;ctl.abort();clearInterval(timer);area.replaceChildren();if(blobSrc)URL.revokeObjectURL(blobSrc)};
  try{
+  if(kind==='manga'&&id==='master'&&p.chapter>=1&&p.chapter<=12){
+   area.classList.add('manga-progressive');
+   const earlyText=n('p','quiet','جاري تجهيز أول صفحة…');earlyText.style.padding='1rem';area.replaceChildren(earlyText);
+   const borrowed=fvColdPacked?.chapter===p.chapter?fvColdPacked:null;
+   if(borrowed){fvColdPacked=null;ctl.signal.addEventListener('abort',()=>borrowed.ctl.abort(),{once:true});}
+   const pendingArt=(borrowed?.result||rpc('packedChapterOpen',p,ctl.signal)).catch(e=>{if(['DENIED','REVOKED','NO_ACCESS','LOGIN'].includes(e.message))throw e;return null});
+   const pendingReader=Promise.resolve(PACKED_READER);
+   const [first,code]=await Promise.all([pendingArt,pendingReader]);
+   if(finished||q!==epoch)return;
+   if(first&&code){
+    mast.prepend(display(first.title,'ch-'+p.chapter,id,'h1'));
+    const before=cleanup;
+    await code.mountPacked({area,meta:first,ctl,onCleanup:dispose=>{cleanup=()=>{before();dispose()}},active:()=>!finished&&q===epoch,
+      fetchPart:(group,signal)=>rpc('packedChapterPart',{...p,rev:first.rev,group},signal),
+      onError:e=>{
+       if(['DENIED','REVOKED','NO_ACCESS','LOGIN','UPDATED'].includes(e.message)){clean();fail(e);return}
+       const block=b('بعض الصفحات لم تتحمّل. أعد المحاولة',()=>go(route,false),'back');block.setAttribute('role','status');area.append(block);
+      }});
+    return;
+   }
+  }
   const meta=await privateDocument(p);
   if(finished||q!==epoch)return;
   mast.prepend(display(meta.title,kind==='manga'?'ch-'+p.chapter:'work-'+id,id,'h1'));
@@ -1375,12 +1461,6 @@ async function reader(id,kind,chapter,q){
    let individual=null;
    if(meta.pagePack?.format==='image/webp'&&Number.isInteger(meta.pagePack.count)&&Array.isArray(meta.pagePack.sizes)){
     individual={...meta.pagePack,read:async(page,signal)=>{const r=await rpc('pageMedia',{...p,rev:meta.rev,page},signal);return bytes(r.base64);}};
-   }else if(owner&&id==='master'&&p.chapter===6){
-    const m=meta.pilotSplit;
-    if(m?.count===21&&m.width===480&&m.height===720&&Array.isArray(m.sizes)){
-     area.dataset.trial='private-split';
-     individual={...m,read:async(page,signal)=>{const r=await rpc('pilotPage',{...p,rev:meta.rev,page},signal);return bytes(r.base64);}};
-    }
    }
    if(finished||q!==epoch)return;
    await showManga({area,length:meta.length,individual,signal:ctl.signal,onFatal:failure,read:async(begin,end,signal)=>{
