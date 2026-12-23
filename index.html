@@ -420,7 +420,7 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 .manga-page-stack{width:var(--fv-pinch-width,min(100%,950px));margin-inline:auto;display:grid;gap:12px;min-width:0}
 .manga-page-slot{background:#161f2c;overflow:hidden;width:100%}
 .manga-page-slot canvas{display:block;width:100%;height:auto}
-</style><style id="fv-novel-ui-css">.fv-novel{--reader-ink:#e9f0f7;--reader-soft:#a7b8c9;--reader-line:#26374a;display:flex;flex-direction:column;min-inline-size:0;block-size:100%;background:#09121f;color:var(--reader-ink);direction:rtl;font-family:system-ui,sans-serif}
+</style><style id="fv-novel-ui-css">.fv-novel{--reader-ink:#e9f0f7;--reader-soft:#a7b8c9;--reader-line:#26374a;display:flex;flex-direction:column;min-inline-size:0;block-size:100%;background:#09121f;color:var(--reader-ink);direction:rtl;font-family:system-ui,sans-serif;position:relative}
 .fv-novel-header{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center;justify-content:space-between;background:#0d1826;border-block-end:1px solid var(--reader-line);padding:.55rem clamp(.7rem,3vw,1.4rem);min-block-size:2.9rem}
 .fv-novel-title{margin:0;font-size:clamp(.95rem,2.3vw,1.17rem);line-height:1.3;min-inline-size:0;overflow-wrap:anywhere;color:#eff6ff}
 .fv-novel-tools{display:flex;align-items:center;justify-content:flex-end;gap:.3rem;white-space:nowrap;margin-inline-start:auto}
@@ -454,6 +454,9 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 .fv-novel-theme svg{inline-size:1.08rem;block-size:1.08rem;pointer-events:none}
 .fv-novel-tools .fv-novel-mark{padding-inline:.5rem;white-space:nowrap}
 .fv-novel-mark[data-saved=true]{box-shadow:inset 0 0 0 1px #8fc4ff}
+.fv-novel-notice{position:absolute;z-index:3;inset-inline:12px;inset-block-end:max(14px,env(safe-area-inset-bottom));margin:0 auto;max-inline-size:calc(100% - 24px);width:max-content;padding:.4rem .78rem;background:#111f2f;border:1px solid #8fc4ff;border-radius:.5rem;color:#eff6ff;box-shadow:0 2px 12px #02091488;pointer-events:none;text-align:center;font:500 .9rem/1.5 var(--font)}
+.fv-novel-notice:empty{visibility:hidden}
+.fv-novel-notice[data-error=true]{border-color:#e6ab8f}
 @media(max-width:349px){.fv-novel-tools{flex-wrap:wrap}}
 
 .document-inline .document-field.fv-novel-field{background:#09121f}
@@ -1693,7 +1696,7 @@ async function mountFrescaNovel({
  const reader=make('section','fv-novel'), head=make('div','fv-novel-header'), header=make('h1','fv-novel-title',title);
  const tools=make('div','fv-novel-tools'), label=make('label','fv-novel-page-number'), number=make('input');
  const total=make('span',null,' / …'),scroll=make('div','fv-novel-scroll'),stack=make('div','fv-novel-stack');
- const status=make('p','fv-novel-sr'),pending=make('div','fv-novel-loading','جاري فتح الرواية…');
+ const status=make('p','fv-novel-notice'),pending=make('div','fv-novel-loading','جاري فتح الرواية…');
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');pending.setAttribute('role','status');
  reader.dataset.reader='pdfjs-novel';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','صفحات الرواية القابلة للتكبير والتحديد');
  number.type='number';number.min='1';number.step='1';number.value='1';number.inputMode='numeric';number.disabled=true;number.setAttribute('aria-label','رقم الصفحة');
@@ -1741,7 +1744,7 @@ async function mountFrescaNovel({
  }
  markBtn.type=returnBtn.type='button';markBtn.disabled=returnBtn.disabled=true;
  if(readingKey)tools.append(markBtn,returnBtn);
- let placeReady=false,placeTimer=0,lastStored='';
+ let placeReady=false,placeTimer=0,lastStored='',noticeTimer=0,noticeFrame=0,markPulse;
  function loadPlace(key){try{return readingKey?JSON.parse(localStorage.getItem(readingKey+key)||'null'):null}catch(_){return null}}
  function capturePlace(){
   const i=visibleIndex(0),rect=sheets[i].getBoundingClientRect(),top=scroll.getBoundingClientRect().top;
@@ -1758,13 +1761,27 @@ async function mountFrescaNovel({
   const r=sheets[n].getBoundingClientRect(),f=Math.max(0,Math.min(1,position[1]));
   scroll.scrollTop+=r.top-scroll.getBoundingClientRect().top+r.height*f;current=n;render(n);queuePosition();
  }
- markBtn.addEventListener('click',()=>{if(savePlace(':mark')){returnBtn.disabled=false;status.textContent='اتحفظ مكانك.';markBtn.dataset.saved='true'}else status.textContent='المتصفح مش قادر يحفظ العلامة.'},{signal:s});
+ function showSaveNotice(message,error=false){
+  clearTimeout(noticeTimer);cancelAnimationFrame(noticeFrame);
+  status.textContent='';status.dataset.error=String(error);
+  noticeFrame=requestAnimationFrame(()=>{status.textContent=message;noticeTimer=setTimeout(()=>{status.textContent=''},2300)});
+ }
+ markBtn.addEventListener('click',()=>{
+  if(!savePlace(':mark')){showSaveNotice('المتصفح مش قادر يحفظ العلامة.',true);return}
+  returnBtn.disabled=false;markBtn.dataset.saved='true';
+  const page=new Intl.NumberFormat('ar-EG').format(loadPlace(':mark')?.[0]??current+1);
+  showSaveNotice('اتحفظ مكانك • صفحة '+page);
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&markBtn.animate){
+   markPulse?.cancel();
+   markPulse=markBtn.animate([{transform:'scale(1)',backgroundColor:'#111f2f'},{transform:'scale(1.085)',backgroundColor:'#275076',offset:.33},{transform:'scale(1)',backgroundColor:'#111f2f'}],{duration:320,easing:'ease-out'});
+  }
+ },{signal:s});
  
  returnBtn.addEventListener('click',()=>{restorePlace(loadPlace(':mark'));savePlace()},{signal:s});
  window.addEventListener('pagehide',()=>savePlace(),{signal:s});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)savePlace()},{signal:s});
  function cleanup(){
-  if(closed)return;savePlace();clearTimeout(placeTimer);closed=true;ctl.abort();signal?.removeEventListener('abort',cleanup);cancelAnimationFrame(paintFrame);
+  if(closed)return;savePlace();clearTimeout(placeTimer);clearTimeout(noticeTimer);cancelAnimationFrame(noticeFrame);markPulse?.cancel();closed=true;ctl.abort();signal?.removeEventListener('abort',cleanup);cancelAnimationFrame(paintFrame);
   IO?.disconnect();RO?.disconnect();clearPaint();void task?.destroy()?.catch(()=>{});
  }
  signal?.addEventListener('abort',cleanup,{once:true});
