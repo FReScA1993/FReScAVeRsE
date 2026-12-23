@@ -54,6 +54,8 @@ jobs:
                   routes.update(f'{work}/manga/{n:02d}' for n in chapters)
                   routes.update(f'{phase}/manga/{work}/{n:02d}' for n in chapters)
           (root/'routes.js').write_text('window.FV_ROUTE_PHASES=Object.freeze('+json.dumps(phases,sort_keys=True)+');',encoding='utf-8')
+          from hashlib import sha256
+          shell_version=sha256((root/'index.html').read_bytes()).hexdigest()[:12]
           entry=(
               '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">'
               '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -61,11 +63,14 @@ jobs:
               '<style>html{background:#09121F;color:#f0f4f8}a{color:inherit}</style>'
               '<p id="fv-load" role="status">جارٍ فتح فريسكا فيرس…</p>'
               '<noscript>الصفحة تحتاج إلى JavaScript.</noscript><script>'
-              'fetch("/FReScAVeRsE/",{mode:"same-origin",redirect:"error",referrerPolicy:"no-referrer"})'
+              '(()=>{const refresh=new URLSearchParams(location.search).get("_refresh");'
+              'const bust=refresh&&/^[a-z0-9]{1,32}$/i.test(refresh)?refresh:"";'
+              'const shell="/FReScAVeRsE/?_fv='+shell_version+'"+(bust?"&_refresh="+encodeURIComponent(bust):"");'
+              'fetch(shell,{mode:"same-origin",redirect:"error",referrerPolicy:"no-referrer",cache:bust?"reload":"default"})'
               '.then(r=>{if(!r.ok)throw Error();return r.text()})'
               '.then(s=>{document.open();document.write(s);document.close()})'
               '.catch(()=>{document.querySelector("#fv-load").textContent="تعذّر فتح الصفحة. حاول تحديثها.";});'
-              '</script></html>'
+              '})();</script></html>'
           )
           for route in sorted(routes):
               file=root/route/'index.html'
