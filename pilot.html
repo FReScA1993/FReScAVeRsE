@@ -387,7 +387,7 @@ function primeLens(){
  if(!lensReady){const img=new Image();img.src=BOOT_BRAND.lensFull;lensReady=img.decode().then(()=>img).catch(e=>{lensReady=null;throw e})}
  return lensReady;
 }
-const artMemo=new Map();const fontLoads=new Map();let session='',owner=false,route='home',pending='home',epoch=0,cleanup=()=>{},phase=0;
+const artMemo=new Map();const fontLoads=new Map();let session='',sessionDeadline=0,sessionTimer,owner=false,route='home',pending='home',epoch=0,cleanup=()=>{},phase=0;
 const labels={LOGIN:'ادخل بإيميلك عشان تكمل.',REVOKED:'الوصول اتسحب. مش هتقدر تكمّل القراءة.',CODE:'الكود غير صحيح أو صلاحيته خلصت.',DENIED:'العملية دي للإدارة بس.',NO_ACCESS:'مش مسموح لك تفتح العمل ده.',NOT_FOUND:'المحتوى ده مش متاح.',MISSING:'نسخة القراءة مش مربوطة بالموقع لسه.',CONFIG:'الموقع لسه تحت الإعداد.',UNAVAILABLE:'الخدمة مش متاحة دلوقتي. جرّب تاني.',UPDATED:'الملف اتحدّث. افتحه تاني عشان تشوف آخر نسخة.'};
 function n(tag,cls,txt){const x=document.createElement(tag);if(cls)x.className=cls;if(txt!=null)x.textContent=txt;return x}
 function S(tag,a={},txt){const x=document.createElementNS(svgNS,tag);for(const k in a)x.setAttribute(k,a[k]);if(txt!=null)x.textContent=txt;return x}
@@ -395,7 +395,7 @@ function add(p,...children){p.append(...children.filter(Boolean));return p}
 function b(txt,fn,kind='control'){const el=n('button',kind,txt);el.type='button';el.addEventListener('click',fn);return el}
 function a11(text){$('#announce').textContent=text}
 function shell(cl='shell'){const x=n('section',cl);content.replaceChildren(x);return x}
-const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm80syF0Hq_U0qYi5tesFszrlVxrkD_kcFdA1aLv8UihStZ/exec',PAGES_OWNER='https://script.google.com/macros/s/AKfycbxeVqKg04p7ijF-FJha68vqVx37640Sw5D_mCAYJnJv3e-U1a7ICaHGydrJcaOo5liy/exec',AUTH_KEY_NAME='fv-pages-session-v1',OWNER_FLOW='fv-pages-owner-flow-v1';
+const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm80syF0Hq_U0qYi5tesFszrlVxrkD_kcFdA1aLv8UihStZ/exec',PAGES_OWNER='https://script.google.com/macros/s/AKfycbxeVqKg04p7ijF-FJha68vqVx37640Sw5D_mCAYJnJv3e-U1a7ICaHGydrJcaOo5liy/exec',AUTH_KEY_NAME='fv-pages-session-v1-pilot',OWNER_FLOW='fv-pages-owner-flow-v1';
 const base64web=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const newNonce=()=>base64web(crypto.getRandomValues(new Uint8Array(32)));
 async function rpc(method,payload={}){
@@ -428,11 +428,12 @@ async function startPages(){
   }catch(e){auth(e.message);return}
  }
  try{
-   const record=JSON.parse(sessionStorage.getItem(AUTH_KEY_NAME)||'null');
+   const record=JSON.parse(sessionStorage.getItem(AUTH_KEY_NAME)||localStorage.getItem(AUTH_KEY_NAME)||'null');
+   if(record&&!(record.until>Date.now()))reset();
    if(record?.until>Date.now()&&/^[A-Za-z0-9_-]{43}$/.test(record.token)){
      session=record.token;
      const fresh=await rpc('state');
-     finishLogin({token:session,owner:fresh.owner,until:record.until});return;
+     finishLogin({token:record.token,owner:fresh.owner,until:record.until});return;
    }
  }catch(e){if(['LOGIN','REVOKED'].includes(e.message)){reset();auth(e.message);return};session='';auth(e.message);return}
  fromLocation(pending);
@@ -556,8 +557,8 @@ function fail(e){
  const x=shell();add(x,n('h1',null,'تعذّر فتح الصفحة'),n('p','error',labels[e.message]||labels.UNAVAILABLE),b('رجوع',()=>go('home'),'back'));
 }
 function reset(){
- clean();privateDocMemo.clear();returnPoints.clear();routeReady=null;session='';owner=false;epoch++;
- try{sessionStorage.removeItem(AUTH_KEY_NAME)}catch(_){}
+ clean();privateDocMemo.clear();returnPoints.clear();routeReady=null;session='';sessionDeadline=0;clearTimeout(sessionTimer);owner=false;epoch++;
+ try{sessionStorage.removeItem(AUTH_KEY_NAME);localStorage.removeItem(AUTH_KEY_NAME)}catch(_){}
  for(const [k,v] of artMemo)if(!k.startsWith(':')){v.then(URL.revokeObjectURL).catch(()=>{});artMemo.delete(k)}
  $('#menuBtn').hidden=true;$('#nav').hidden=true;
 }
@@ -568,12 +569,24 @@ function formLabel(txt,i){const x=n('label',null,txt);x.append(i);return x}
 function submit(txt){const x=n('button','control primary',txt);x.type='submit';return x}
 function finishLogin(d){
      session=d.token;owner=d.owner;
-     try{sessionStorage.setItem(AUTH_KEY_NAME,JSON.stringify({token:d.token,until:d.until||Date.now()+(d.owner?4:3)*3600000}))}catch(_){}
+     sessionDeadline=d.until||Date.now()+(d.owner?4:3)*3600000;
+     try{
+       const record=JSON.stringify({token:d.token,until:sessionDeadline});
+       if(owner){localStorage.removeItem(AUTH_KEY_NAME);sessionStorage.setItem(AUTH_KEY_NAME,record)}
+       else{sessionStorage.removeItem(AUTH_KEY_NAME);localStorage.setItem(AUTH_KEY_NAME,record)}
+     }catch(_){}
+     clearTimeout(sessionTimer);
+     sessionTimer=setTimeout(expireSession,Math.max(0,sessionDeadline-Date.now()));
      $('#menuBtn').hidden=false;$('[data-route=admin]').hidden=true;
      const im=n('img');im.src=BOOT_BRAND.icon;im.alt='FReScAVeRsE';$('#homeBtn').replaceChildren(im);
      go(pending,false);
      loadFontsLater();
 }
+function expireSession(){
+ if(session&&sessionDeadline>0&&sessionDeadline<=Date.now()){reset();auth('LOGIN')}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)expireSession()});
+window.addEventListener('pageshow',expireSession);
 function auth(note){
  if(BOOT_BRAND.lensFull){const prep=()=>primeLens()?.catch(()=>{});if(window.requestIdleCallback)requestIdleCallback(prep,{timeout:650});else setTimeout(prep,100)}
  const x=shell('auth'),box=n('div','form-shell'),f=n('form'),stage=n('div','status',labels[note]||'');
