@@ -390,6 +390,7 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 @media(prefers-reduced-motion:reduce){body>header,body:has(#content>.document-inline)>header{transition:none}}
 </style>
 
+<style>.about-wordmark img{display:block;inline-size:min(100%,350px);block-size:auto}</style>
 <title>FReScAVeRsE</title>
 <link rel="manifest" href="/FReScAVeRsE/frescaverse.webmanifest">
 <link rel="icon" href="/FReScAVeRsE/app-192.png">
@@ -1496,7 +1497,7 @@ async function library(q){
  }
  x.replaceChildren(display('المكتبة','library'),list);
 }
-function about(){const x=shell();const title=n('h1',null,'FReScAVeRsE');title.lang='en';add(x,title,n('p',null,'عالم واحد. حكايات من أبواب مختلفة.'),b('رجوع للعالم',()=>go('home'),'back'))}
+function about(){const x=shell(),title=n('h1','about-wordmark'),logo=n('img');title.lang='en';logo.src=BOOT_BRAND.word;logo.alt='FReScAVeRsE';logo.width=1500;logo.height=522;title.append(logo);add(x,title,n('p',null,'عالم واحد. حكايات من أبواب مختلفة.'),b('رجوع للعالم',()=>go('home'),'back'))}
 const privateDocMemo=new Map();
 function privateDocument(p){
  const key=JSON.stringify(p),current=privateDocMemo.get(key);
