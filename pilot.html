@@ -1109,7 +1109,7 @@ function privateDocument(p){
  if(current&&current.until>Date.now())return current.value;
  const value=rpc('pdfInfo',{...p,nativeOnly:true,inline:true}).then(m=>{
   if(m.transport==='direct'||m.transport==='stream'){
-   if(!Number.isInteger(m.length)||m.length<6||m.length>550000000||m.transport==='direct'&&m.length>32*1048576)throw Error('FILE_TOO_LARGE');
+   if(!Number.isInteger(m.length)||m.length<6||m.length>550000000||m.transport==='direct'&&m.length>96*1048576)throw Error('FILE_TOO_LARGE');
    return {title:m.title,rev:m.rev,length:m.length,direct:m.transport==='direct',stream:m.transport==='stream'};
   }
   throw Error('UNAVAILABLE');
@@ -1118,7 +1118,7 @@ function privateDocument(p){
  return value;
 }
 async function documentBlob(meta,p,signal){
- const step=1048576,parts=Array(Math.ceil(meta.length/step));
+ const step=meta.length>32*1048576?4*1048576:1048576,parts=Array(Math.ceil(meta.length/step));
  let next=0;
  const worker=async()=>{while(!signal.aborted&&next<parts.length){
    const i=next++,begin=i*step,end=Math.min(meta.length,begin+step);
