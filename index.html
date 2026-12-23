@@ -415,8 +415,8 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 .invitation-threshold .whatsapp-invite svg{width:21px;height:21px;flex:none;color:var(--blue)}
 </style>
 <style>
-.document-field.manga-progressive{overflow:auto;overscroll-behavior:contain;background:#101721;touch-action:pan-y pinch-zoom}
-.manga-page-stack{width:min(100%,950px);margin-inline:auto;display:grid;gap:12px;min-width:0}
+.document-field.manga-progressive{overflow:auto;overscroll-behavior:contain;background:#101721;touch-action:pan-x pan-y;direction:ltr;overflow-anchor:none}
+.manga-page-stack{width:var(--fv-pinch-width,min(100%,950px));margin-inline:auto;display:grid;gap:12px;min-width:0}
 .manga-page-slot{background:#161f2c;overflow:hidden;width:100%}
 .manga-page-slot canvas{display:block;width:100%;height:auto}
 </style><style id="fv-novel-ui-css">.fv-novel{--reader-ink:#e9f0f7;--reader-soft:#a7b8c9;--reader-line:#26374a;display:flex;flex-direction:column;min-inline-size:0;block-size:100%;background:#09121f;color:var(--reader-ink);direction:rtl;font-family:system-ui,sans-serif}
@@ -430,7 +430,7 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 .fv-novel-page-number{display:flex;align-items:center;gap:.3rem;margin-inline-end:.35rem;color:var(--reader-soft);direction:ltr}
 .fv-novel-page-number input{box-sizing:border-box;width:3.25rem;padding-inline:.22rem;text-align:center;appearance:textfield}
 .fv-novel-page-number input::-webkit-inner-spin-button,.fv-novel-page-number input::-webkit-outer-spin-button{appearance:none;margin:0}
-.fv-novel-scroll{min-block-size:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain;direction:ltr;overflow-anchor:none}
+.fv-novel-scroll{touch-action:pan-x pan-y;min-block-size:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain;direction:ltr;overflow-anchor:none}
 .fv-novel-stack{width:max(100%,var(--page-width));box-sizing:border-box;padding:clamp(8px,2vw,22px) 0;display:grid;justify-items:center;gap:clamp(8px,1.7vw,16px)}
 .fv-novel-sheet{width:var(--page-width);aspect-ratio:var(--paper-ratio);position:relative;background:#fff;color:#26374a;overflow:hidden;box-shadow:0 2px 10px #02091455}
 .fv-novel-sheet canvas{position:absolute;inset:0;width:100%;height:100%;vertical-align:top;pointer-events:none}
@@ -459,7 +459,15 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 .document-mast:has(+.fv-novel-field){display:none}
 .fv-novel-header .back{min-block-size:2.4rem;border-color:transparent;padding-inline:.6rem}
 .fv-novel-header .fv-novel-title{margin-inline-end:auto}.fv-novel-header .fv-novel-title .brand-type-art{width:auto;max-width:min(190px,45vw);max-height:1.8em;object-fit:contain}
-@media(max-width:510px){.fv-novel-header .back{order:0;min-block-size:2rem;padding-inline:.2rem}.fv-novel-tools{margin-inline-start:auto}}
+@media(max-width:560px){
+ .fv-novel-header{gap:.3rem .5rem;min-inline-size:0}
+ .fv-novel-header .back{order:0;min-block-size:2rem;padding-inline:.2rem;flex:none}
+ .fv-novel-header .fv-novel-title{flex:1 1 0;min-inline-size:0}
+ .fv-novel-tools{flex:1 1 100%;width:100%;min-inline-size:0;margin:0;flex-wrap:wrap;justify-content:flex-start}
+ .fv-novel-tools button,.fv-novel-tools .fv-novel-mark{padding-inline:.34rem;min-inline-size:2.22rem}
+ .fv-novel-tools .fv-novel-theme{min-inline-size:2.22rem;inline-size:2.22rem;padding:0}
+ .fv-novel-tools img.fv-tool-glyph{max-inline-size:5rem;height:1.07rem}
+}
 .fv-novel-scroll:not(:focus-visible){outline:0}
 .fv-novel-tools img.fv-tool-glyph{display:block;height:1.16rem;width:auto;max-width:5.8rem;object-fit:contain}
 .document-field.fv-novel-field{height:calc(100dvh - 72px + var(--fv-reader-extra,0px))}
@@ -530,11 +538,11 @@ function emailRouteLookup(inp,send,stage){
   let job;job=(async()=>{
    const answer=await rpc('fvLoginKind',{email},ac.signal);
    if(typeof answer?.google!=='boolean'||email!==normalized()||!inp.isConnected)throw Error('UNAVAILABLE');
-   let flow={email,google:answer.google};
-   if(answer.google){
+   let flow={email,google:answer.google,readerGoogle:answer.readerGoogle===true};
+   if(answer.google||flow.readerGoogle){
     const ownerFlow=await newGoogleOwnerFlow();
     if(ac.signal.aborted||email!==normalized()||!inp.isConnected)throw Error('UNAVAILABLE');
-    flow={...flow,...ownerFlow};
+    flow={...ownerFlow,...flow};
    }
    result=flow;return flow;
   })().finally(()=>{if(pending?.promise===job)pending=null});
@@ -577,9 +585,32 @@ function authenticateGooglePopup(flow,reserved){
   timer=setTimeout(()=>finish(null,Error('LOGIN')),30000);
  });
 }
+const READER_GOOGLE_FLOW='fv-reader-google-flow-v1';
+async function beginGoogleReader(flow){
+ const response=await rpc('fvGuestBegin',{email:flow.email,state:flow.state,challenge:flow.challenge});
+ const u=new URL(response.url);
+ if(u.origin!=='https://accounts.google.com'||u.pathname!=='/o/oauth2/v2/auth'||u.searchParams.get('state')!==flow.state||u.searchParams.get('redirect_uri')!==FV_SITE_BASE.href)throw Error('LOGIN');
+ sessionStorage.setItem(READER_GOOGLE_FLOW,JSON.stringify({email:flow.email,state:flow.state,verifier:flow.verifier,until:Date.now()+300000,route:pending}));
+ location.assign(u.href);
+}
+async function completeGoogleReader(source){
+ const state=source.searchParams.get('state'),code=source.searchParams.get('code');
+ if(!state||(!source.searchParams.has('code')&&!source.searchParams.has('error')))return false;
+ for(const k of ['state','code','error','error_description','scope','authuser','prompt','hd','iss'])source.searchParams.delete(k);
+ history.replaceState(history.state,'',source.href);
+ try{
+  const request=JSON.parse(sessionStorage.getItem(READER_GOOGLE_FLOW)||'null');sessionStorage.removeItem(READER_GOOGLE_FLOW);
+  if(!code||!request||request.state!==state||request.until<Date.now())throw Error('LOGIN');
+  const d=await rpc('fvGuestFinish',{state,code,verifier:request.verifier});
+  if(d.owner!==false||typeof d.token!=='string')throw Error('LOGIN');
+  pending=requestedView(request.route);canonicalize(pending);
+  finishLogin({...d,readingScope:await fvReaderGuestScope(request.email)});
+ }catch(_){auth('LOGIN')}
+ return true;
+}
 let fvColdPacked=null;
 async function startPages(){
- const source=new URL(location.href);const ticket=source.searchParams.get('fvowner'),state=source.searchParams.get('fvstate');
+ const source=new URL(location.href);if(await completeGoogleReader(source))return;const ticket=source.searchParams.get('fvowner'),state=source.searchParams.get('fvstate');
  pending=routeFromUrl(source);
  if(source.pathname!==FV_LOGIN_PATH)canonicalize(pending,source);
  if(ticket||state){
@@ -834,6 +865,7 @@ SOFTWARE.
     if(!step){
      email=inp.value.trim();
      const selected=email?(cached||await classified.load()):await newGoogleOwnerFlow();
+     if(selected.readerGoogle){if(reserved&&!reserved.closed)reserved.close();reserved=null;stage.textContent='جاري تأكيد الحساب مع جوجل…';await beginGoogleReader(selected);return;}
      if(selected.google){
        const next=authenticateGooglePopup(selected,reserved);
        stage.textContent='جاري تأكيد الحساب مع جوجل…';
@@ -1512,6 +1544,68 @@ async function startPdfStream(meta,p,signal){
  signal.addEventListener('abort',close,{once:true});
  return new URL('__fv_pdf/'+key+'.pdf',base).href;
 }
+function fvReaderPinch(scroller,getScale,onChange,onFinish,signal){
+ const root=document.documentElement,opts={passive:false,signal};
+ let active=null,latest=null,raf=0,touchAt=-10000;
+ const enable=()=>{scroller.dataset.fvPinching='true';root.classList.add('fv-reader-gesture')};
+ const update=()=>{raf=0;if(latest&&!signal.aborted){const v=latest;latest=null;onChange(v.scale,v.x,v.y)}};
+ function queue(scale,x,y){latest={scale,x,y};if(!raf)raf=requestAnimationFrame(update)}
+ function end(){
+  if(!active)return;active=null;
+  if(raf)cancelAnimationFrame(raf);update();delete scroller.dataset.fvPinching;root.classList.remove('fv-reader-gesture');onFinish?.();
+ }
+ function input(e){
+  if(e.touches.length!==2){end();return}
+  touchAt=performance.now();
+  const [a,b]=e.touches;
+  if(!scroller.contains(a.target)||!scroller.contains(b.target))return;
+  if(e.cancelable)e.preventDefault();
+  const dist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  if(!active){active={mode:'touch',base:getScale(),dist:Math.max(12,dist)};enable()}
+  if(active.mode==='touch')queue(active.base*dist/active.dist,(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2);
+ }
+ scroller.addEventListener('touchstart',input,opts);scroller.addEventListener('touchmove',input,opts);
+ scroller.addEventListener('touchend',e=>{if(e.touches.length<2)end()},opts);
+ scroller.addEventListener('touchcancel',end,opts);
+ // Older Safari can report the platform GestureEvent alongside its TouchEvents.
+ scroller.addEventListener('gesturestart',e=>{
+  if(e.cancelable)e.preventDefault();
+  if(performance.now()-touchAt<120||active)return;
+  active={mode:'gesture',base:getScale()};enable();
+ },opts);
+ scroller.addEventListener('gesturechange',e=>{
+  if(e.cancelable)e.preventDefault();
+  if(active?.mode==='gesture'&&Number.isFinite(e.scale))queue(active.base*e.scale,e.clientX,e.clientY);
+ },opts);
+ scroller.addEventListener('gestureend',e=>{if(e.cancelable)e.preventDefault();if(active?.mode==='gesture')end()},opts);
+ signal.addEventListener('abort',()=>{if(raf)cancelAnimationFrame(raf);active=latest=null;delete scroller.dataset.fvPinching;root.classList.remove('fv-reader-gesture')},{once:true});
+}
+function fvScaleAround(scroll,els,x,y,apply){
+ const bounds=scroll.getBoundingClientRect();
+ if(!Number.isFinite(x))x=bounds.left+bounds.width*.5;
+ if(!Number.isFinite(y))y=bounds.top+bounds.height*.5;
+ const a=Array.from(els).find(e=>e.getBoundingClientRect().bottom>=y)||els[els.length-1];
+ const old=a?.getBoundingClientRect();apply();
+ if(old?.height&&old?.width){
+  const next=a.getBoundingClientRect();
+  const clamp=n=>Math.min(1,Math.max(0,n));
+  scroll.scrollLeft+=next.left+clamp((x-old.left)/old.width)*next.width-x;
+  scroll.scrollTop+=next.top+clamp((y-old.top)/old.height)*next.height-y;
+ }
+}
+function fvMangaPinch(area,signal){
+ let scale=1;
+ fvReaderPinch(area,()=>scale,(value,x,y)=>{
+  const stack=area.querySelector('.manga-page-stack');if(!stack)return;
+  const next=Math.max(1,Math.min(2.5,value));
+  if(Math.abs(next-scale)<.005)return;
+  fvScaleAround(area,stack.children,x,y,()=>{
+   scale=next;area.dataset.zoom=String(next.toFixed(2));
+   if(next===1)stack.style.removeProperty('--fv-pinch-width');
+   else stack.style.setProperty('--fv-pinch-width',Math.round(Math.min(area.clientWidth,950)*scale)+'px');
+  });
+ },null,signal);
+}
 const PACKED_READER=(()=>{function good(n){return Number.isSafeInteger(n)}
 function dataOf(s){if(typeof s!=='string'||s.length>8000000)throw Error('INVALID');if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 async function mountPacked({area,meta,ctl,fetchPart,onCleanup,active,onError}){
@@ -1735,6 +1829,15 @@ async function mountFrescaNovel({
  }
  number.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();jump();scroll.focus({preventScroll:true});}},{signal:s});
  number.addEventListener('change',jump,{signal:s});scroll.addEventListener('scroll',queuePosition,{passive:true,signal:s});
+ fvReaderPinch(scroll,()=>zoom,(value,x,y)=>{
+   if(!doc||!firstView||fatalError)return;
+   const next=Math.max(1,Math.min(2.5,value));
+   if(Math.abs(next-zoom)<.005)return;
+   fvScaleAround(scroll,sheets,x,y,()=>{
+    zoom=next;reader.dataset.zoom=String(zoom.toFixed(2));
+    stack.style.setProperty('--page-width',Math.round(fit()*zoom)+'px');
+   });
+ },()=>{if(doc&&!fatalError){buttons[0].disabled=zoom<=1;buttons[2].disabled=zoom>=2.5;buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size(false);queuePosition();}},s);
  scroll.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.target!==scroll)return;if(e.key==='+'||e.key==='='){e.preventDefault();setZoom(zoom*1.22);}else if(e.key==='-'){e.preventDefault();setZoom(zoom/1.22);}else if(e.key==='0'){e.preventDefault();setZoom(1);}},{signal:s});
  try{
   const [module,src]=await Promise.all([import(pdfModule),getBytes(s)]);if(!open())return cleanup;
@@ -1766,6 +1869,7 @@ async function reader(id,kind,chapter,q){
  const area=n('div','document-field');
  add(stage,mast,area);mast.append(back);
  let timer,finished=false,blobSrc;const ctl=new AbortController();
+ if(kind==='manga')fvMangaPinch(area,ctl.signal);
  cleanup=()=>{finished=true;ctl.abort();clearInterval(timer);area.replaceChildren();if(blobSrc)URL.revokeObjectURL(blobSrc)};
  try{
   if(kind==='manga'&&id==='master'&&p.chapter>=1&&p.chapter<=12){
@@ -1849,8 +1953,12 @@ async function admin(q){
  const x=shell('shell permissions');add(x,display('إدارة الوصول','access'));
  const db=await rpc('admin');if(q!==epoch)return;
  const st=n('p','status'),form=n('form','adminform'),email=field('email','email','reader@example.com');email.dir='ltr';
+ const displayName=field('displayName','text','مثال: منى تيكتوك');displayName.maxLength=80;
+ let editing=null;
  const mode=n('select');add(mode,n('option',null,'يشوف بس الأعمال المسموحة'),n('option',null,'يشوف كل العناوين المنشورة'));
  const duration=n('select');duration.name='duration';
+ const signIn=n('select');signIn.name='signIn';
+ for(const [id,title] of [['otp','بكود على الإيميل'],['google','بحساب جوجل من غير كود']]){const o=n('option',null,title);o.value=id;signIn.append(o);}
  for(const [id,title] of [['permanent','دائم'],...(db.timedGrants===true?[['once','دخول مرة واحدة · ٣ ساعات'],['halfday','١٢ ساعة'],['day','يوم واحد · ٢٤ ساعة'],['week','أسبوع · ٧ أيام'],['month','شهر · ٣٠ يوم'],['custom','مدة مخصصة']]:[])]){const item=n('option',null,title);item.value=id;duration.append(item)}
 
  const quantity=field('customQuantity','number');quantity.min='1';quantity.step='1';quantity.dir='ltr';
@@ -1861,7 +1969,7 @@ async function admin(q){
  mode.options[0].value='allowed';mode.options[1].value='catalog';
  const list=n('div','checker');
  for(const w of db.works){const input=n('input');input.type='checkbox';input.value=w.id;input.name='works';list.append(add(n('label'),input,n('span',null,w.title)))}
- add(form,formLabel('إيميل القارئ',email),formLabel('طريقة عرض المكتبة',mode),formLabel('مدة إذن القراءة',duration),customFields,n('p','quiet','علّم على الأعمال اللي يقدر يفتحها.'),list,submit('احفظ الإذن'),st);
+ add(form,db.readerNames===true?formLabel('اسم القارئ',displayName):null,formLabel('إيميل القارئ',email),formLabel('طريقة عرض المكتبة',mode),formLabel('مدة إذن القراءة',duration),db.googleReaderSignIn===true?formLabel('طريقة تسجيل الدخول',signIn):null,customFields,n('p','quiet','علّم على الأعمال اللي يقدر يفتحها.'),list,submit('احفظ الإذن'),st);
  let saving=false;
  async function save(p){
   if(saving)return;
@@ -1870,15 +1978,20 @@ async function admin(q){
   const enabled=Array.from(controls).filter(c=>!c.disabled);
   for(const control of enabled)control.disabled=true;
   st.textContent='جاري حفظ الوصول في الموقع وDrive…';
-  try{await rpc('grant',p);go('admin',false)}
+  try{
+   const sameList=(a,b)=>[...a].sort().join('|')===[...b].sort().join('|');
+   const nameOnly=editing&&p.displayName!==undefined&&p.email.trim().toLowerCase()===editing.email&&p.active===editing.active&&p.mode===editing.mode&&p.duration===(editing.duration||(editing.once?'once':'permanent'))&&(p.durationMinutes||0)===(editing.durationMinutes||0)&&sameList(p.works,editing.works);
+   await (nameOnly?rpc('fvReaderName',{email:p.email,displayName:p.displayName,...(p.signIn?{signIn:p.signIn}:{})}):rpc('grant',p));go('admin',false)
+  }
   finally{for(const control of enabled)control.disabled=false;saving=false}
  }
- form.onsubmit=async ev=>{ev.preventDefault();try{await save({email:email.value,mode:mode.value,active:true,duration:duration.value,...(duration.value==='custom'?{durationMinutes:Number(quantity.value)*(unit.value==='days'?1440:60)}:{}),works:[...list.querySelectorAll('input:checked')].map(a=>a.value)})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}};
+ form.onsubmit=async ev=>{ev.preventDefault();try{await save({email:email.value,mode:mode.value,active:true,duration:duration.value,...(db.readerNames===true?{displayName:displayName.value}:{}),...(db.googleReaderSignIn===true?{signIn:signIn.value}:{}),...(duration.value==='custom'?{durationMinutes:Number(quantity.value)*(unit.value==='days'?1440:60)}:{}),works:[...list.querySelectorAll('input:checked')].map(a=>a.value)})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}};
  const table=n('div');
  for(const g of db.grants){
-  const row=n('div','panel'),e=n('b',null,g.email);e.dir='ltr';
-  add(row,e,n('p','quiet',g.drivePending?'الحفظ على Drive لسه ما اكتملش. الوصول من الموقع متوقف.':g.active?(g.endsAt&&g.endsAt<=Date.now()?'مدة الإذن خلصت':g.duration==='once'||g.once?(g.onceUsed?'الدخول لمرة واحدة: اتستخدم':'الدخول لمرة واحدة: متاح'):'الإذن شغّال'):'الوصول مسحوب'),
-   add(n('div','controls'),b('عدّل',()=>{email.value=g.email; mode.value=g.mode;duration.value=g.duration||(g.once?'once':'permanent');if(g.duration==='custom'){unit.value=g.durationMinutes%1440===0?'days':'hours';quantity.value=g.durationMinutes/(unit.value==='days'?1440:60);}syncCustom();for(const k of list.querySelectorAll('input'))k.checked=g.works.includes(k.value);email.focus();}),
+  const row=n('div','panel'),e=n('b',null,g.displayName||g.email);e.dir=g.displayName?'auto':'ltr';
+  if(g.displayName){const details=n('p','quiet',g.email);details.dir='ltr';add(row,e,details)}else row.append(e);
+  add(row,n('p','quiet',g.drivePending?'الحفظ على Drive لسه ما اكتملش. الوصول من الموقع متوقف.':g.active?(g.endsAt&&g.endsAt<=Date.now()?'مدة الإذن خلصت':g.duration==='once'||g.once?(g.onceUsed?'الدخول لمرة واحدة: اتستخدم':'الدخول لمرة واحدة: متاح'):'الإذن شغّال'):'الوصول مسحوب'),
+   add(n('div','controls'),b('عدّل',()=>{editing=g;displayName.value=g.displayName||'';email.value=g.email; mode.value=g.mode;signIn.value=g.signIn==='google'?'google':'otp';duration.value=g.duration||(g.once?'once':'permanent');if(g.duration==='custom'){unit.value=g.durationMinutes%1440===0?'days':'hours';quantity.value=g.durationMinutes/(unit.value==='days'?1440:60);}syncCustom();for(const k of list.querySelectorAll('input'))k.checked=g.works.includes(k.value);email.focus();}),
    g.active||g.drivePending?b('اسحب الوصول',async()=>{try{await save({email:g.email,mode:g.mode,active:false,duration:g.duration||(g.once?'once':'permanent'),works:g.works})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}},'control danger'):null));
   table.append(row)
  }
@@ -1905,7 +2018,7 @@ async function admin(q){
  function sample(source){
   const y=pos(source),old=state.get(source)||{y:source===window?y:0,dir:0,travel:0,intent:0};
   const delta=y-old.y;old.y=y;state.set(source,old);
-  if(source!==window&&(!old.intent||performance.now()-old.intent>1600)){old.dir=0;old.travel=0;return;}
+  if(source!==window&&(source.dataset.fvPinching==='true'||(!old.intent||performance.now()-old.intent>1600))){old.dir=0;old.travel=0;return;}
   const inner=!!document.querySelector(readerSelector);
   if(source===window&&inner)return;
   if(y<24||!menu.hidden||bar.querySelector(':focus-visible')){reveal();old.dir=0;old.travel=0;return;}
@@ -1915,7 +2028,7 @@ async function admin(q){
   else if(dir>0&&old.travel>=11&&y>(source===window?bar.offsetHeight:24))body.classList.add('fv-nav-tucked');
  }
  for(const type of ['wheel','touchstart','touchmove','pointerdown','keydown'])document.addEventListener(type,e=>{
-   const el=e.target instanceof Element&&e.target.closest(readerSelector);if(!el)return;
+   const el=e.target instanceof Element&&e.target.closest(readerSelector);if(!el||e.touches?.length>1)return;
    if(type==='keydown'&&!['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(e.key))return;
    const old=state.get(el)||{y:pos(el),dir:0,travel:0,intent:0};old.intent=performance.now();state.set(el,old);
  },{capture:true,passive:true});
