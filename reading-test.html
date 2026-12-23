@@ -427,18 +427,80 @@ async function rpc(method,payload={},signal){
    if(!response?.ok)throw Error(response?.error||'UNAVAILABLE');return response.result;
  }catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('UNAVAILABLE');throw e}finally{clearTimeout(max);signal?.removeEventListener('abort',cancel)}
 }
-async function startOwnerConfirm(){
- const state=newNonce(),verifier=newNonce();
- const challenge=base64web(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
- sessionStorage.setItem(OWNER_FLOW,JSON.stringify({state,verifier,until:Date.now()+600000,route:pending}));
- const url=new URL(PAGES_OWNER);url.searchParams.set('action','owner-confirm');url.searchParams.set('pilot','1');url.searchParams.set('challenge',challenge);url.searchParams.set('state',state);location.assign(url.href);
+function emailRouteLookup(inp,send,stage){
+ let stamp=0,last='',result=null,delay,controller;
+ const normalized=()=>inp.value.trim().toLowerCase();
+ function queue(force=false){
+   const email=normalized();
+   if(!force&&email===last)return;
+   last=email;result=null;const seq=++stamp;
+   clearTimeout(delay);controller?.abort();send.disabled=true;
+   if(!inp.validity.valid||!email)return;
+   const ac=new AbortController();controller=ac;
+   delay=setTimeout(async()=>{
+    try{
+     const answer=await rpc('fvLoginKind',{email},ac.signal);
+     if(seq!==stamp||!inp.isConnected||email!==normalized())return;
+     if(typeof answer?.google!=='boolean')throw Error('UNAVAILABLE');
+     if(answer.google){
+      const state=newNonce(),verifier=newNonce();
+      const challenge=base64web(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+      if(seq!==stamp||!inp.isConnected||email!==normalized())return;
+      result={email,state,verifier,challenge,google:true};
+     }else result={email,google:false};
+    }catch(_){
+     if(seq===stamp&&inp.isConnected)stage.textContent='ما قدرناش نجهّز الدخول. جرّب تاني.';
+    }finally{
+     if(seq===stamp&&inp.isConnected&&!inp.readOnly)send.disabled=false;
+    }
+   },220);
+ }
+ inp.addEventListener('input',()=>{stage.textContent='';queue()});
+ inp.addEventListener('change',()=>queue());
+ inp.addEventListener('focus',()=>queue());
+ queue(true);
+ return ()=>{if(result?.email===normalized())return result;queue(true);return null};
+}
+function authenticateGooglePopup(flow){
+ const url=new URL(PAGES_OWNER);
+ for(const [k,v] of Object.entries({action:'owner-popup',state:flow.state,challenge:flow.challenge}))url.searchParams.set(k,v);
+ return new Promise((ok,fail)=>{
+  let popup,timer,done=false,busy=false;
+  const controller=new AbortController(),shape=/^[A-Za-z0-9_-]{43}$/;
+  function finish(value,error){
+    if(done)return;done=true;clearTimeout(timer);controller.abort();window.removeEventListener('message',receive);
+    try{popup?.close()}catch(_){}
+    if(error)fail(error);else ok(value);
+  }
+  async function receive(ev){
+    if(done||busy||!popup||!ev.source)return;
+    const d=ev.data;
+    if(!d||typeof d!=='object'||d.type!=='fv-owner-ticket-v1'||d.state!==flow.state||typeof d.ticket!=='string'||!shape.test(d.ticket))return;
+    const fromAppsScript=/^https:\/\/(?:script\.google\.com|(?:[a-z0-9-]+-)?script\.googleusercontent\.com)$/.test(ev.origin);
+    let fromPopup=false;
+    try{fromPopup=ev.source===popup||ev.source.top===popup}catch(_){}
+    if(!fromAppsScript||!fromPopup)return;
+    busy=true;
+    try{
+      const identity=await rpc('ownerExchange',{ticket:d.ticket,state:flow.state,verifier:flow.verifier},controller.signal);
+      if(identity?.owner!==true||typeof identity.token!=='string'||!shape.test(identity.token))throw Error('LOGIN');
+      finish(identity);
+    }catch(e){finish(null,e)}
+  }
+  window.addEventListener('message',receive);
+  try{popup=window.open(url.href,'_blank','popup,width=500,height=650')}catch(_){}
+  if(!popup){finish(null,Error('POPUP_BLOCKED'));return}
+  timer=setTimeout(()=>finish(null,Error('LOGIN')),30000);
+ });
 }
 async function startPages(){
- const source=new URL(location.href);const ticket=source.searchParams.get('fvowner'),state=source.searchParams.get('fvstate');
+ const source=new URL(location.href);
+ const freshInternalCheck=source.searchParams.get('fresh-owner-check')==='1';const ticket=source.searchParams.get('fvowner'),state=source.searchParams.get('fvstate');
  if(source.searchParams.has('_refresh')||ticket||state){
   for(const k of ['_refresh','fvowner','fvstate'])source.searchParams.delete(k);history.replaceState(history.state,'',source.href);
  }
  pending=requestedView(source.searchParams.get('view'));
+ if(freshInternalCheck){source.searchParams.delete('fresh-owner-check');history.replaceState(history.state,'',source.href);fromLocation(pending);return}
  if(ticket||state){
   try{
    const request=JSON.parse(sessionStorage.getItem(OWNER_FLOW)||'null');sessionStorage.removeItem(OWNER_FLOW);
@@ -654,23 +716,30 @@ SOFTWARE.
   f.replaceChildren();const inp=field(step?'code':'email',step?'text':'email',step?'٦ أرقام':'name@example.com');inp.dir='ltr';inp.autocomplete=step?'one-time-code':'email';if(step){inp.inputMode='numeric';inp.maxLength=6}
   const send=submit('ادخل'); box.dataset.step=String(step);intro.textContent=step?'اكتب الكود اللي وصلك على الإيميل.':'ادخل بالإيميل المسموح له.';
   add(f,formLabel(step?'كود الدخول':'الإيميل',inp),send,step?b('غيّر الإيميل',()=>{step=0;stage.textContent='';draw()},'back'):null);
+  const classified=step?null:emailRouteLookup(inp,send,stage);
   f.onsubmit=async ev=>{
-   ev.preventDefault();send.disabled=true;stage.textContent='';
+   ev.preventDefault();if(send.disabled)return;
+   const selected=step?null:classified();if(!step&&!selected)return;
+   send.disabled=true;inp.readOnly=true;stage.textContent='';
    try{
     if(!step){
      email=inp.value.trim();
+     if(selected.google){
+       const next=authenticateGooglePopup(selected);
+       stage.textContent='جاري تأكيد الحساب مع جوجل…';
+       const identity=await next;
+       finishLogin(identity);return;
+     }
      await rpc('requestCode',{email});step=1;stage.textContent='لو الإيميل مسموح له، هيوصل الكود. بص في الرسائل غير المرغوب فيها كمان.';draw();
     }else{
      const d=await rpc('verifyCode',{email,code:inp.value.replace(/[٠-٩]/g,ch=>'٠١٢٣٤٥٦٧٨٩'.indexOf(ch)).trim()});
      finishLogin(d);
     }
-   }catch(e){stage.textContent=labels[e.message]||labels.UNAVAILABLE}
-   finally{send.disabled=false}
+   }catch(e){stage.textContent=e.message==='POPUP_BLOCKED'?'اسمح بفتح نافذة تسجيل الدخول من المتصفح وحاول تاني.':labels[e.message]||labels.UNAVAILABLE}
+   finally{inp.readOnly=false;send.disabled=false}
   }
  }
  draw();
- const ownerButton=b('دخول المالك بحساب جوجل',async()=>{ownerButton.disabled=true;try{await startOwnerConfirm()}catch(e){stage.textContent=labels[e.message]||labels.UNAVAILABLE;ownerButton.disabled=false}},'back');
- box.append(ownerButton);
 }
 function mapDraw(rows,img,bright,phaseType){
  const block=n('section','atlas');block.setAttribute('aria-label','المرحلة الأولى');
@@ -1085,7 +1154,8 @@ async function work(id,q){
  const root=n('section','workhero'),side=n('div','work-copy'),im=n('img','scene'), logo=n('img');im.alt='';logo.alt='';
  if(!w.art)im.hidden=true;
  if(w.art){const prev=BOOT_BRAND.workPreview[id];if(prev){im.src=prev;im.classList.add('ready')}loadImage(im,asset(w.art,id)).catch(()=>{});}
- if(w.logo){logo.className='work-emblem';loadImage(logo,asset(w.logo,id)).catch(()=>{});side.append(logo)}
+ if(id==='master'){logo.className='work-emblem master-approved-emblem';logo.src='./master-code-zero-dark.webp';logo.decoding='async';side.append(logo)}
+ else if(w.logo){logo.className='work-emblem';loadImage(logo,asset(w.logo,id)).catch(()=>{});side.append(logo)}
  add(side,b('رجوع للعالم',()=>go('home'),'back'),display(w.title,'work-'+w.id,w.id),n('p',null,w.desc),
  add(n('div','work-actions'),shape('رواية',id,()=>go('work/'+id+'/novel'),!w.novel),shape('مانجا',id,()=>go('work/'+id+'/manga'),!w.manga.length)),
  !w.manga.length?n('small','quiet','المانجا غير متاحة للقراءة حاليًا.'):null);
