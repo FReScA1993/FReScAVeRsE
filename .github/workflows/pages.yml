@@ -1,0 +1,59 @@
+name: Deploy Fresca Verse Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: frescaverse-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Build public assets and page indexes
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          from shutil import copyfile
+          root = Path('_site'); root.mkdir()
+          required = {'index.html','frescaverse.webmanifest','app-192.png','app-512.png','lens.webp','lens-hd.webp','master-code-zero-dark.webp','fv-pdf-sw.js','fv-manga-webp.mjs'}
+          files = required | {'pilot.html','reading-test.html','fv-gateway-client.mjs','fv-manga.mjs','fv-pdf.min.mjs','fv-pdf.worker.min.mjs','fv-pdf-LICENSE.txt','LICENSE-Montserrat.txt','FReScAVeRsE-icon-original.png','FReScAVeRsE-wordmark-original.png','Hunter-logo.png','Mahwoos-logo.png','Master-logo.png','atlas-full.webp','atlas-night.webp','english.ttf','ghoul.webp','hunter.jpg','mahwoos.jpg','master.webp'}
+          types=['access','bind','chapters','lens-lead','lens-sub','lens','library','login','phase','publishing','readers','work-ghoul','work-hunter','work-mahwoos','work-master',*[f'ch-{n}' for n in range(1,13)]]
+          files.update(f'type-{name}.png' for name in types)
+          files.update(f'type-ordinal-{n}.webp' for n in range(1,1000))
+          files.update(f'type-title-{n}.webp' for n in range(1,1000))
+          for name in sorted(files):
+              p=Path(name)
+              if p.is_file() and not p.is_symlink(): copyfile(p,root/name)
+              elif name in required: raise SystemExit('Missing public asset: '+name)
+          routes={'library','about','admin'}
+          registry=json.loads(Path('routes.json').read_text(encoding='utf-8'))
+          assert isinstance(registry,dict) and 1<=len(registry)<=120
+          for work,chapters in registry.items():
+              assert re.fullmatch(r'[a-z][a-z0-9-]{1,47}',work) and work not in routes
+              assert isinstance(chapters,list) and all(type(n) is int and 1<=n<=999 for n in chapters) and len(chapters)==len(set(chapters))
+              routes.update((work,work+'/novel',work+'/manga'))
+              routes.update(f'{work}/manga/{n:02d}' for n in chapters)
+          for route in sorted(routes):
+              file=root/route/'index.html'
+              file.parent.mkdir(parents=True,exist_ok=True)
+              copyfile(root/'index.html',file)
+          PY
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
