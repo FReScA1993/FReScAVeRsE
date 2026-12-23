@@ -2087,7 +2087,17 @@ async function admin(q){
  bar.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))reveal()});
 })();
 $('#homeBtn').addEventListener('click',()=>go('home'));
-$('#menuBtn').addEventListener('click',()=>{$('#nav').hidden=!$('#nav').hidden;$('#menuBtn').setAttribute('aria-expanded',String(!$('#nav').hidden))});
+{
+ const menu=$('#nav'),trigger=$('#menuBtn');
+ const setOpen=open=>{menu.hidden=!open;trigger.setAttribute('aria-expanded',String(open))};
+ trigger.addEventListener('click',()=>setOpen(menu.hidden));
+ document.addEventListener('click',event=>{
+  if(!menu.hidden&&!event.composedPath().includes(menu)&&!event.composedPath().includes(trigger))setOpen(false);
+ },true);
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!menu.hidden){setOpen(false);trigger.focus()}
+ });
+}
 for(const i of document.querySelectorAll('[data-route]'))i.addEventListener('click',()=>go(i.dataset.route));
 $('#appRefresh').addEventListener('click',()=>{
  const button=$('#appRefresh');button.disabled=true;button.querySelector('span').textContent='جارٍ التحديث…';
