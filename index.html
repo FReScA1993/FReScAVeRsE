@@ -1369,7 +1369,7 @@ async function reader(id,kind,chapter,q){
   mast.prepend(display(meta.title,kind==='manga'?'ch-'+p.chapter:'work-'+id,id,'h1'));
   if(kind==='manga'&&meta.length>0){
    area.classList.add('manga-progressive');
-   const {showManga}=await import(siteAsset('fv-manga-webp.mjs?v=session-pages'));
+   const {showManga}=await import(siteAsset('fv-manga-webp.mjs?v=whole-chapter'));
    if(finished||q!==epoch)return;
    const failure=e=>{if(!finished&&q===epoch){clean();fail(e)}};
    let individual=null;
