@@ -353,8 +353,7 @@ html{background-color:#09121f}
 .cover-card .cover-face{aspect-ratio:2/3;background:#0b1724;overflow:hidden;display:grid;place-items:center}
 .cover-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 .cover-card[data-cover-fit="edge"] .cover-face img{object-fit:cover}
-.cover-card[data-cover-fit="bleed"] .cover-face[data-art="ready"]::before{content:"";position:absolute;inset:-6px;background:var(--fv-cover-bleed) center/cover no-repeat;filter:blur(8px) brightness(.78);pointer-events:none}
-.cover-card[data-cover-fit="bleed"] .cover-face img{z-index:1}
+.cover-card[data-cover-fit="top"] .cover-face img{object-fit:cover;object-position:50% 0}
 .workhero img,.cover-face,.manga-page-slot img,.fv-novel-sheet canvas{-webkit-touch-callout:none}
 .library.cover-shelf .cover-face{aspect-ratio:481/680}
 .library.cover-shelf .cover-face img{object-position:center;background:#0b1724}
@@ -1329,10 +1328,10 @@ function primeCoverShelf(items){
   .then(r=>Array.isArray(r?.arts)&&r.arts.length===items.length?r.arts:null).catch(()=>null);
  return {keys,ready,stop};
 }
-function coverShelf(q,primed=null){
+function coverShelf(q,primed=null,ordered=false){
  const abort=new AbortController(),targets=new Map(),queue=[],urls=new Set();
  let active=0,closed=false;
- const obs=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+ const obs=!ordered&&typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
   for(const e of entries)if(e.isIntersecting){const item=targets.get(e.target);obs.unobserve(e.target);targets.delete(e.target);if(item)queue.push(item)}
   pump();
  },{rootMargin:'160px'}):null;
@@ -1353,9 +1352,36 @@ function coverShelf(q,primed=null){
    src=URL.createObjectURL(new Blob([body],{type:data.type}));urls.add(src);
    const img=n('img');img.alt='';img.setAttribute('aria-hidden','true');img.decoding='async';img.src=src;
    await img.decode();
-   if(valid()&&x.frame.isConnected){x.frame.replaceChildren(img);if(x.frame.closest('[data-cover-fit=bleed]'))x.frame.style.setProperty('--fv-cover-bleed','url('+src+')');x.frame.dataset.art='ready';src=null;return true;}
+   if(valid()&&x.frame.isConnected){x.frame.replaceChildren(img);x.frame.dataset.art='ready';src=null;return true;}
   }catch(_){}
   finally{if(src){URL.revokeObjectURL(src);urls.delete(src)}}
+ }
+ async function renderOrdered(){
+  if(active||!valid())return;
+  active++;
+  try{
+   while(valid()&&queue.length){
+    const first=queue.shift(),group=[first],key=canBatch?bucket(first.payload):'';
+    while(key&&group.length<4&&queue.length&&bucket(queue[0].payload)===key)group.push(queue.shift());
+    let arts;
+    const indexes=group.map(x=>primed?.keys.get(coverArtKey(x.payload)));
+    if(indexes.every(i=>i!==undefined)){
+     const ready=await primed.ready;
+     if(ready)arts=indexes.map(i=>ready[i]);
+    }
+    if(!valid())return;
+    if(!arts&&key)try{
+     const r=await rpc('cardArtBatch',{items:group.map(x=>x.payload)},abort.signal);
+     if(!Array.isArray(r?.arts)||r.arts.length!==group.length)throw Error('INVALID');
+     arts=r.arts;
+    }catch(e){
+     if(!valid()||['LOGIN','REVOKED','DENIED'].includes(e.message))return;
+     canBatch=false;
+    }
+    if(!arts)arts=await Promise.all(group.map(x=>rpc('cardArt',x.payload,abort.signal).catch(()=>null)));
+    for(let i=0;i<group.length&&valid();i++)await render(group[i],arts[i]);
+   }
+  }finally{active--}
  }
  function pump(){
   while(valid()&&active<3&&queue.length){
@@ -1382,6 +1408,7 @@ function coverShelf(q,primed=null){
  return (frame,payload)=>{
   if(!payload)return;
   const x={frame,payload};
+  if(ordered){queue.push(x);if(queue.length===1&&!active)queueMicrotask(()=>renderOrdered().catch(()=>{}));return;}
   const enqueue=()=>{if(!valid())return;if(obs){targets.set(frame,x);obs.observe(frame)}else{queue.push(x);pump()}};
   const first=primed?.keys.get(coverArtKey(payload));
   if(first===undefined)enqueue();
@@ -1408,12 +1435,12 @@ async function manga(id,q){
  const x=shell();add(x,n('p','quiet','جاري تحميل الفصول…'));
  const primed=id==='master'?primeCoverShelf([1,2,3,4].map(chapter=>({kind:'chapter',id,chapter}))):null;
  const w=await rpc('work',{id});if(q!==epoch)return;
- const g=n('div','chapter-grid cover-shelf'),observe=coverShelf(q,primed);
- for(const c of w.manga){
+ const g=n('div','chapter-grid cover-shelf'),observe=coverShelf(q,primed,true);
+ for(const c of [...w.manga].sort((a,b)=>Number(a.number)-Number(b.number))){
   const i=Number(c.number);if(!Number.isSafeInteger(i)||i<1||i>999)continue;
   const a=coverCard({className:'chapter',title:c.title,ordinal:'الفصل '+(chapterOrdinal[i]||coverNumerals.format(i)),observe,artNumber:id==='master'&&i<=12?i:0,
    payload:c.cover===true?{kind:'chapter',id,chapter:i}:null,onClick:()=>go('work/'+id+'/manga/'+i)});
-  if(id==='master'&&i===1)a.dataset.coverFit='bleed';
+  if(id==='master'&&i===1)a.dataset.coverFit='top';
   if(id==='master'&&i===2)a.dataset.coverFit='edge';
   g.append(a);
   const warm=()=>{if(q===epoch&&session&&owner)privateDocument({id,kind:'manga',chapter:i}).catch(()=>{})};
@@ -1425,7 +1452,7 @@ async function manga(id,q){
 async function library(q){
  const x=shell(),primed=primeCoverShelf(Object.keys(workType).map(id=>({kind:'library',id})));
  const data=await rpc('state');if(q!==epoch)return;
- const list=n('div','library cover-shelf'),observe=coverShelf(q,primed);
+ const list=n('div','library cover-shelf'),observe=coverShelf(q,primed,true);
  for(const w of data.rows.filter(x=>x.on)){
   const enabled=!!w.open;
   list.append(coverCard({className:'tile',title:w.title,enabled,observe,artNumber:workType[w.id]||0,
