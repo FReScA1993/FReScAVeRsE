@@ -214,12 +214,12 @@ header .hamb[aria-expanded="true"]{background:#0377f21c}
 .document-inline{margin:0 auto;width:100%;max-width:1650px}
 .document-mast{min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px clamp(10px,3vw,36px)}
 .document-mast h1{font-size:clamp(1.2rem,3vw,2rem);margin:0}
-.document-field{height:calc(100dvh - 124px);min-height:360px;background:#09121f}
+.document-field{height:calc(100dvh - 124px + var(--fv-reader-extra,0px));min-height:360px;background:#09121f}
 .duration-custom[hidden]{display:none!important}
 .document-preview{width:100%;height:100%;border:0;display:block}
 .auth-direct{min-height:72svh;display:grid;place-items:center}
 .auth-direct img{width:min(50vw,255px);height:auto}
-@media (max-height:520px){.document-field{height:calc(100dvh - 95px);min-height:215px}}
+@media (max-height:520px){.document-field{height:calc(100dvh - 95px + var(--fv-reader-extra,0px));min-height:215px}}
 
 /* Keep compositor layers stable on mobile and remove the redundant lower rule. */
 html:has(.journey){overscroll-behavior-y:none;scrollbar-width:none}
@@ -382,8 +382,12 @@ html{background-color:#09121f}
 body>header{position:sticky;top:0;transition:transform .18s ease-out}
 body.fv-nav-tucked>header{transform:translateY(-105%);pointer-events:none}
 body.fv-nav-tucked>header:has(:focus-visible){transform:none;pointer-events:auto}
+body:has(#content>.document-inline)>header{transition:transform .18s ease-out,margin-block-end .18s ease-out}
+body.fv-nav-tucked:has(#content>.document-inline)>header{margin-block-end:calc(-1 * var(--fv-site-bar-size,70px))}
+body:has(#content>.document-inline){--fv-reader-extra:0px}
+body.fv-nav-tucked:has(#content>.document-inline){--fv-reader-extra:var(--fv-site-bar-size,70px)}
 body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 72px);overflow-y:auto;overscroll-behavior:contain}
-@media(prefers-reduced-motion:reduce){body>header{transition:none}}
+@media(prefers-reduced-motion:reduce){body>header,body:has(#content>.document-inline)>header{transition:none}}
 </style>
 
 <title>FReScAVeRsE</title>
@@ -458,7 +462,7 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 @media(max-width:510px){.fv-novel-header .back{order:0;min-block-size:2rem;padding-inline:.2rem}.fv-novel-tools{margin-inline-start:auto}}
 .fv-novel-scroll:not(:focus-visible){outline:0}
 .fv-novel-tools img.fv-tool-glyph{display:block;height:1.16rem;width:auto;max-width:5.8rem;object-fit:contain}
-.document-field.fv-novel-field{height:calc(100dvh - 72px)}
+.document-field.fv-novel-field{height:calc(100dvh - 72px + var(--fv-reader-extra,0px))}
 
 </style>
 </head><body><a class="skip" href="#content">تخطّي إلى المحتوى</a>
@@ -709,7 +713,7 @@ function go(r,push=true){
  r=requestedView(r);
  rememberPlace(route);const returning=returnPoints.get(r);routeReady=null;
  clean();route=r;pending=r;const tick=++epoch;
- $('#nav').hidden=true;$('#menuBtn').setAttribute('aria-expanded','false');
+ $('#nav').hidden=true;$('#menuBtn').setAttribute('aria-expanded','false');window.dispatchEvent(new Event('fv:nav-reset'));
  if(push){const href=routePath(r);if(location.pathname!==href||location.search||location.hash)history.pushState(null,'',href)}
  if(!returning)window.scrollTo({top:0,behavior:'instant'});
  if(!session){auth();return}
@@ -1893,18 +1897,38 @@ async function admin(q){
 }
 (()=>{
  const bar=document.querySelector('body>header'),menu=$('#nav'),body=document.body;
- const top=()=>Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-document.documentElement.clientHeight));
- let last=top(),dir=0,travel=0,frame=0;
- const reveal=()=>body.classList.remove('fv-nav-tucked');
- const sync=()=>{
-  frame=0;const y=top(),delta=y-last;last=y;
-  if(y<24||!menu.hidden||bar.querySelector(':focus-visible')){reveal();dir=0;travel=0;return;}
+ const readerSelector='#content>.document-inline .fv-novel-scroll,#content>.document-inline .document-field.manga-progressive';
+ const pos=source=>source===window?Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-document.documentElement.clientHeight)):
+   Math.max(0,Math.min(source.scrollTop,source.scrollHeight-source.clientHeight));
+ const state=new WeakMap(),reveal=()=>body.classList.remove('fv-nav-tucked');
+ let frame=0,pendingSource=window;
+ function sample(source){
+  const y=pos(source),old=state.get(source)||{y:source===window?y:0,dir:0,travel:0,intent:0};
+  const delta=y-old.y;old.y=y;state.set(source,old);
+  if(source!==window&&(!old.intent||performance.now()-old.intent>1600)){old.dir=0;old.travel=0;return;}
+  const inner=!!document.querySelector(readerSelector);
+  if(source===window&&inner)return;
+  if(y<24||!menu.hidden||bar.querySelector(':focus-visible')){reveal();old.dir=0;old.travel=0;return;}
   if(!delta)return;
-  const next=Math.sign(delta);if(next!==dir){dir=next;travel=0;}travel+=Math.abs(delta);
-  if(dir<0&&travel>=7)reveal();
-  else if(dir>0&&travel>=11&&y>bar.offsetHeight)body.classList.add('fv-nav-tucked');
- };
- window.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(sync)},{passive:true});
+  const dir=Math.sign(delta);if(dir!==old.dir){old.dir=dir;old.travel=0;}old.travel+=Math.abs(delta);
+  if(dir<0&&old.travel>=7)reveal();
+  else if(dir>0&&old.travel>=11&&y>(source===window?bar.offsetHeight:24))body.classList.add('fv-nav-tucked');
+ }
+ for(const type of ['wheel','touchstart','touchmove','pointerdown','keydown'])document.addEventListener(type,e=>{
+   const el=e.target instanceof Element&&e.target.closest(readerSelector);if(!el)return;
+   if(type==='keydown'&&!['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(e.key))return;
+   const old=state.get(el)||{y:pos(el),dir:0,travel:0,intent:0};old.intent=performance.now();state.set(el,old);
+ },{capture:true,passive:true});
+ window.addEventListener('scroll',e=>{
+  const source=e.target===document||e.target===window?window:e.target;
+  if(source!==window&&!(source instanceof Element&&source.matches(readerSelector)))return;
+  pendingSource=source;
+  if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(pendingSource===window||pendingSource.isConnected)sample(pendingSource)});
+ },{capture:true,passive:true});
+ window.addEventListener('fv:nav-reset',()=>{if(frame)cancelAnimationFrame(frame);frame=0;state.delete(window);reveal();});
+ const measure=()=>body.style.setProperty('--fv-site-bar-size',bar.offsetHeight+'px');
+ if(window.ResizeObserver)new ResizeObserver(measure).observe(bar);
+ measure();
  bar.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))reveal()});
 })();
 $('#homeBtn').addEventListener('click',()=>go('home'));
