@@ -373,7 +373,7 @@ html{background-color:#09121f}
 
 </style>
 
-<title>FReScAVeRsE · تجربة الدخول للعمل</title>
+<title>FReScAVeRsE · تجربة سرعة الفصل التاني</title>
 <link rel="manifest" href="/FReScAVeRsE/frescaverse.webmanifest">
 <link rel="icon" href="/FReScAVeRsE/app-192.png">
 <link rel="apple-touch-icon" href="/FReScAVeRsE/app-192.png">
@@ -434,11 +434,12 @@ function shell(cl='shell'){const x=n('section',cl);content.replaceChildren(x);re
 const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm80syF0Hq_U0qYi5tesFszrlVxrkD_kcFdA1aLv8UihStZ/exec',PAGES_OWNER='https://script.google.com/macros/s/AKfycbxeVqKg04p7ijF-FJha68vqVx37640Sw5D_mCAYJnJv3e-U1a7ICaHGydrJcaOo5liy/exec',AUTH_KEY_NAME='fv-pages-session-v1-inline-pilot',OWNER_FLOW='fv-pages-owner-flow-v1';
 const base64web=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const newNonce=()=>base64web(crypto.getRandomValues(new Uint8Array(32)));
+const FV_SPEED_API='https://script.google.com/macros/s/AKfycbwc6e0XpFkUvX9M1g5E0hJR8tnILstlkWNQWEb7U3o28YixT0b0Q-np_GWabm3VzsGS/exec';
 async function rpc(method,payload={},signal){
- const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:['pdfPart','pilotPage','pageMedia'].includes(method)?42000:17000);
+ const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:['pdfPart','pilotPage','pageMedia','chapterFastOpen','chapterFastPart'].includes(method)?42000:17000);
  if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
  try{
-   const result=await fetch(PAGES_API,{method:'POST',body:new URLSearchParams({action:'pages-rpc',body:JSON.stringify({method,payload,token:session})}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
+   const result=await fetch(method.startsWith('chapterFast')?FV_SPEED_API:PAGES_API,{method:'POST',body:new URLSearchParams({action:'pages-rpc',body:JSON.stringify({method,payload,token:session})}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
    if(!result.ok)throw Error('UNAVAILABLE');const response=await result.json();
    if(!response?.ok)throw Error(response?.error||'UNAVAILABLE');return response.result;
  }catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('UNAVAILABLE');throw e}finally{clearTimeout(max);signal?.removeEventListener('abort',cancel)}
@@ -1185,7 +1186,7 @@ async function work(id,q){
  const root=n('section','workhero'),side=n('div','work-copy'),im=n('img','scene'), logo=n('img');im.alt='';logo.alt='';
  if(!w.art)im.hidden=true;
  if(w.art){const prev=BOOT_BRAND.workPreview[id];if(prev){im.src=prev;im.classList.add('ready')}loadImage(im,asset(w.art,id)).catch(()=>{});}
- if(id==='master'){logo.className='work-emblem master-approved-emblem';logo.src=siteAsset('master-code-zero-dark.webp');logo.decoding='async';side.append(logo)}
+ if(id==='master'){logo.className='work-emblem master-approved-emblem';logo.decoding='async';side.append(logo);loadImage(logo,Promise.resolve(siteAsset('master-code-zero-dark.webp'))).catch(()=>{})}
  else if(w.logo){logo.className='work-emblem';loadImage(logo,asset(w.logo,id)).catch(()=>{});side.append(logo)}
  add(side,b('رجوع للعالم',()=>go('home'),'back'),display(w.title,'work-'+w.id,w.id),synopsis(w,q),
  add(n('div','work-actions'),shape('رواية',id,()=>go('work/'+id+'/novel'),!w.novel),shape('مانجا',id,()=>go('work/'+id+'/manga'),!w.manga.length)),
@@ -1364,6 +1365,61 @@ async function startPdfStream(meta,p,signal){
  signal.addEventListener('abort',close,{once:true});
  return new URL('__fv_pdf/'+key+'.pdf',base).href;
 }
+async function fastChapter(p,area,mast,ctl,onCleanup,active){
+ const signal=ctl.signal;const status=n('p','quiet','جاري تجهيز أول صفحات الفصل…');status.style.padding='1rem';
+ status.setAttribute('role','status');area.classList.add('manga-progressive');area.replaceChildren(status);
+ const data=await rpc('chapterFastOpen',p,signal);
+ if(!active())return;
+ const {sizes,offsets,groups,rev,length}=data;
+ if(!Array.isArray(sizes)||sizes.length!==23||!Array.isArray(groups)||groups.length!==10||
+    !Array.isArray(offsets)||offsets.length!==24||offsets[0]!==0||offsets[23]!==length||
+    !offsets.every((n,i)=>Number.isSafeInteger(n)&&(!i||n-offsets[i-1]>=24))||length!==47754948||
+    !sizes.every(a=>Array.isArray(a)&&a.length===2&&a.every(n=>Number.isSafeInteger(n)&&n>=2&&n<=8000)))throw Error('INVALID');
+ let last=0;for(const g of groups){if(!Array.isArray(g)||g.length!==4||!g.every(Number.isSafeInteger)||g[0]!==last+1||g[1]<g[0]||g[1]>23||g[3]-g[2]>6*1048576||g[2]!==offsets[g[0]-1]||g[3]!==offsets[g[1]])throw Error('INVALID');last=g[1]}if(last!==23||groups[0][1]!==1)throw Error('INVALID');
+ mast.prepend(display(data.title,'ch-2',p.id,'h1'));
+ const target=n('div','manga-page-stack'),slots=[],urls=[],jobs=new Map(),nexts=[];
+ const ready=new Set();let cover=bytes(data.cover),running=0,shown=false,failure=null,next=1;
+ onCleanup(()=>{for(const uri of urls)URL.revokeObjectURL(uri)});
+ sizes.forEach(([w,h],i)=>{
+  const slot=n('div','manga-page-slot');slot.dataset.page=String(i+1);slot.style.aspectRatio=w+' / '+h;
+  slot.setAttribute('role','img');slot.setAttribute('aria-label','صفحة '+new Intl.NumberFormat('ar-EG').format(i+1));
+  slots.push(slot);target.append(slot);
+ });
+ const append=(i,part)=>{
+  if(!active())return;
+  const slot=slots[i-1],im=n('img');im.alt='';im.setAttribute('aria-hidden','true');im.draggable=false;
+  im.style.cssText='width:100%;height:auto;display:block';im.decoding='async';im.loading=i<=4?'eager':'lazy';
+  const uri=URL.createObjectURL(new Blob([part],{type:'image/webp'}));urls.push(uri);im.src=uri;slot.append(im);ready.add(i);
+ };
+ function groupBytes(index,block){
+  const g=groups[index];if(!(block instanceof Uint8Array)||block.length!==g[3]-g[2])throw Error('MISSING');
+  for(let i=g[0];i<=g[1];i++){
+   const a=offsets[i-1]-g[2],z=offsets[i]-g[2];
+   if(![82,73,70,70,87,69,66,80].every((x,k)=>block[a+(k<4?k:k+4)]===x))throw Error('MISSING');
+   append(i,block.subarray(a,z));
+  }
+  if(ready.size===23)area.dataset.fastReady='true';
+ }
+ groupBytes(0,cover);cover=null;data.cover='';
+ function take(i){
+  const call=rpc('chapterFastPart',{...p,rev,group:i},signal).then(r=>{if(active())groupBytes(i,bytes(r.base64));});
+  call.catch(()=>{});jobs.set(i,call);return call;
+ }
+ // Read ahead in order; leave one request slot for rapid navigation.
+ const worker=async()=>{while(active()&&next<groups.length){const i=next++;try{await take(i)}catch(e){failure=e;break;}}};
+ const warm=Promise.all([worker(),worker(),worker()]);
+ const firstBatch=jobs.get(1);
+ await Promise.race([firstBatch,new Promise(r=>setTimeout(r,1800))]).catch(()=>{});
+ if(!active())return;
+ await slots[0].querySelector('img').decode();
+ if(!active())return;
+ area.replaceChildren(target);area.dataset.fastVisible='true';shown=true;
+ await warm;
+ if(active()&&failure){
+  const retry=b('حصل قطع في تحميل الفصل. جرّب تاني',()=>go(route,false),'back');
+  retry.setAttribute('role','status');target.append(retry);
+ }
+}
 async function reader(id,kind,chapter,q){
  const p={id,kind,...(kind==='manga'?{chapter:Number(chapter)}:{})};
  const stage=shell('document-inline');
@@ -1373,6 +1429,11 @@ async function reader(id,kind,chapter,q){
  let timer,finished=false,blobSrc;const ctl=new AbortController();
  cleanup=()=>{finished=true;ctl.abort();clearInterval(timer);area.replaceChildren();if(blobSrc)URL.revokeObjectURL(blobSrc)};
  try{
+  if(kind==='manga'&&id==='master'&&p.chapter===2){
+   if(!owner)throw Error('DENIED');const before=cleanup;
+   await fastChapter(p,area,mast,ctl,(dispose)=>{cleanup=()=>{before();dispose()}},()=>!finished&&q===epoch);
+   return;
+  }
   const meta=await privateDocument(p);
   if(finished||q!==epoch)return;
   mast.prepend(display(meta.title,kind==='manga'?'ch-'+p.chapter:'work-'+id,id,'h1'));
@@ -1520,7 +1581,7 @@ function canonicalize(view,source=new URL(location.href)){
  if(location.pathname+location.search+location.hash!==target)history.replaceState(history.state,'',target);
 }
 function fromLocation(v){go(requestedView(v),false)}
-document.body.insertAdjacentHTML('beforeend','<div id="fv-test-notice" style="position:fixed;inset-inline-start:12px;bottom:10px;z-index:1000;background:#09121f;color:#adc9e3;border:1px solid #7ca3c3;border-radius:8px;padding:5px 8px;pointer-events:none;font:13px system-ui">اختبار: دخول العمل مرة واحدة</div>');
+document.body.insertAdjacentHTML('beforeend','<div id="fv-test-notice" style="position:fixed;inset-inline-start:12px;bottom:10px;z-index:1000;background:#09121f;color:#adc9e3;border:1px solid #7ca3c3;border-radius:8px;padding:5px 8px;pointer-events:none;font:13px system-ui">اختبار سرعة الفصل التاني فقط</div>');
 startPages();
 window.addEventListener('popstate',()=>{
  const source=new URL(location.href),next=routeFromUrl(source);
