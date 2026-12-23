@@ -1,4 +1,4 @@
-<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#09121F">
 <meta name="apple-mobile-web-app-title" content="FReScAVeRsE"><meta name="application-name" content="FReScAVeRsE">
@@ -215,6 +215,7 @@ header .hamb[aria-expanded="true"]{background:#0377f21c}
 .document-mast{min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px clamp(10px,3vw,36px)}
 .document-mast h1{font-size:clamp(1.2rem,3vw,2rem);margin:0}
 .document-field{height:calc(100dvh - 124px);min-height:360px;background:#09121f}
+.duration-custom[hidden]{display:none!important}
 .document-preview{width:100%;height:100%;border:0;display:block}
 .auth-direct{min-height:72svh;display:grid;place-items:center}
 .auth-direct img{width:min(50vw,255px);height:auto}
@@ -370,7 +371,7 @@ html{background-color:#09121f}
 .invitation-threshold .whatsapp-invite:is(:hover,:focus-visible){background:#0377F21C;border-color:var(--blue);outline:2px solid var(--blue);outline-offset:2px}
 .invitation-threshold .whatsapp-invite svg{width:21px;height:21px;flex:none;color:var(--blue)}
 </style>
-</head><body><span style="position:fixed;inset:auto auto 8px 8px;z-index:50;font:12px system-ui;padding:4px 8px;border:1px solid #26425d;border-radius:12px;background:#09121F;color:#adc5dd">اختبار الدخول</span><a class="skip" href="#content">تخطّي إلى المحتوى</a>
+</head><body><a class="skip" href="#content">تخطّي إلى المحتوى</a>
 <header><button class="brand" id="homeBtn" aria-label="الصفحة الرئيسية"></button><button id="menuBtn" class="hamb" aria-label="القائمة" aria-expanded="false" hidden><i></i><i></i><i></i></button></header>
 <nav id="nav" hidden aria-label="القائمة"><button data-route="library">المكتبة</button><button data-route="about">من نحن</button><button data-route="admin" hidden>الإدارة</button><button id="logout">تسجيل الخروج</button><button type="button" id="appRefresh" class="portal-refresh"><svg class="gate-refresh-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path class="outer" d="M6 21C3 15 7 7 13 5l2-2 2 2c4 0 8 2 10 5M27 17c0 6-6 12-12 11l-2 1-2-2C8 26 7 25 6 24"/><path class="inner" d="M22 9c-3-2-7-2-10 1-4 3-4 9 0 12s11 1 12-4m-6 0h7v6" stroke-linecap="round" stroke-linejoin="round"/><circle class="pulse" cx="16" cy="15.5" r="1.7"/></svg><span>تحديث التطبيق</span></button></nav>
 <main id="content" tabindex="-1"></main><div id="announce" class="sr" role="status" aria-live="polite"></div>
@@ -388,23 +389,24 @@ function primeLens(){
  return lensReady;
 }
 const artMemo=new Map();const fontLoads=new Map();let session='',sessionDeadline=0,sessionTimer,owner=false,route='home',pending='home',epoch=0,cleanup=()=>{},phase=0;
-const labels={LOGIN:'ادخل بإيميلك عشان تكمل.',REVOKED:'الوصول اتسحب. مش هتقدر تكمّل القراءة.',CODE:'الكود غير صحيح أو صلاحيته خلصت.',DENIED:'العملية دي للإدارة بس.',NO_ACCESS:'مش مسموح لك تفتح العمل ده.',NOT_FOUND:'المحتوى ده مش متاح.',MISSING:'نسخة القراءة مش مربوطة بالموقع لسه.',CONFIG:'الموقع لسه تحت الإعداد.',UNAVAILABLE:'الخدمة مش متاحة دلوقتي. جرّب تاني.',UPDATED:'الملف اتحدّث. افتحه تاني عشان تشوف آخر نسخة.'};
+const labels={LOGIN:'ادخل بإيميلك عشان تكمل.',REVOKED:'الوصول اتسحب. مش هتقدر تكمّل القراءة.',CODE:'الكود غير صحيح أو صلاحيته خلصت.',DENIED:'العملية دي للإدارة بس.',NO_ACCESS:'مش مسموح لك تفتح العمل ده.',NOT_FOUND:'المحتوى ده مش متاح.',MISSING:'نسخة القراءة مش مربوطة بالموقع لسه.',CONFIG:'الموقع لسه تحت الإعداد.',DRIVE_APPROVAL:'إذن إدارة المشاركة على Drive مش مفعّل.',DRIVE_PERMISSION:'ما قدرناش نأكد صلاحيات كل الملفات. راجعها قبل فتح الأكسس.',FILE_TOO_LARGE:'حجم الـPDF أكبر من الحد المتاح هنا.',UNAVAILABLE:'الخدمة مش متاحة دلوقتي. جرّب تاني.',UPDATED:'الملف اتحدّث. افتحه تاني عشان تشوف آخر نسخة.'};
 function n(tag,cls,txt){const x=document.createElement(tag);if(cls)x.className=cls;if(txt!=null)x.textContent=txt;return x}
 function S(tag,a={},txt){const x=document.createElementNS(svgNS,tag);for(const k in a)x.setAttribute(k,a[k]);if(txt!=null)x.textContent=txt;return x}
 function add(p,...children){p.append(...children.filter(Boolean));return p}
 function b(txt,fn,kind='control'){const el=n('button',kind,txt);el.type='button';el.addEventListener('click',fn);return el}
 function a11(text){$('#announce').textContent=text}
 function shell(cl='shell'){const x=n('section',cl);content.replaceChildren(x);return x}
-const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm80syF0Hq_U0qYi5tesFszrlVxrkD_kcFdA1aLv8UihStZ/exec',PAGES_OWNER='https://script.google.com/macros/s/AKfycbxeVqKg04p7ijF-FJha68vqVx37640Sw5D_mCAYJnJv3e-U1a7ICaHGydrJcaOo5liy/exec',AUTH_KEY_NAME='fv-pages-session-v1-pilot',OWNER_FLOW='fv-pages-owner-flow-v1';
+const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm80syF0Hq_U0qYi5tesFszrlVxrkD_kcFdA1aLv8UihStZ/exec',PAGES_OWNER='https://script.google.com/macros/s/AKfycbxeVqKg04p7ijF-FJha68vqVx37640Sw5D_mCAYJnJv3e-U1a7ICaHGydrJcaOo5liy/exec',AUTH_KEY_NAME='fv-pages-session-v1-inline-pilot',OWNER_FLOW='fv-pages-owner-flow-v1';
 const base64web=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const newNonce=()=>base64web(crypto.getRandomValues(new Uint8Array(32)));
-async function rpc(method,payload={}){
- const controller=new AbortController();const max=setTimeout(()=>controller.abort(),17000);
+async function rpc(method,payload={},signal){
+ const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:17000);
+ if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
  try{
    const result=await fetch(PAGES_API,{method:'POST',body:new URLSearchParams({action:'pages-rpc',body:JSON.stringify({method,payload,token:session})}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
    if(!result.ok)throw Error('UNAVAILABLE');const response=await result.json();
    if(!response?.ok)throw Error(response?.error||'UNAVAILABLE');return response.result;
- }catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('UNAVAILABLE');throw e}finally{clearTimeout(max)}
+ }catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('UNAVAILABLE');throw e}finally{clearTimeout(max);signal?.removeEventListener('abort',cancel)}
 }
 async function startOwnerConfirm(){
  const state=newNonce(),verifier=newNonce();
@@ -433,7 +435,7 @@ async function startPages(){
    if(record?.until>Date.now()&&/^[A-Za-z0-9_-]{43}$/.test(record.token)){
      session=record.token;
      const fresh=await rpc('state');
-     finishLogin({token:record.token,owner:fresh.owner,until:record.until});return;
+     finishLogin({token:record.token,owner:fresh.owner,manage:fresh.manage,until:record.until});return;
    }
  }catch(e){if(['LOGIN','REVOKED'].includes(e.message)){reset();auth(e.message);return};session='';auth(e.message);return}
  fromLocation(pending);
@@ -577,7 +579,7 @@ function finishLogin(d){
      }catch(_){}
      clearTimeout(sessionTimer);
      sessionTimer=setTimeout(expireSession,Math.max(0,sessionDeadline-Date.now()));
-     $('#menuBtn').hidden=false;$('[data-route=admin]').hidden=true;
+     $('#menuBtn').hidden=false;$('[data-route=admin]').hidden=!owner||d.manage!==true;
      const im=n('img');im.src=BOOT_BRAND.icon;im.alt='FReScAVeRsE';$('#homeBtn').replaceChildren(im);
      go(pending,false);
      loadFontsLater();
@@ -1105,13 +1107,48 @@ const privateDocMemo=new Map();
 function privateDocument(p){
  const key=JSON.stringify(p),current=privateDocMemo.get(key);
  if(current&&current.until>Date.now())return current.value;
- const value=rpc('pdfInfo',{...p,nativeOnly:true}).then(m=>{
-  const match=/^https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{12,100})\/view$/.exec(m.native||'');
-  if(!match)throw Error('NO_ACCESS');
-  return {title:m.title,rev:m.rev,preview:'https://drive.google.com/file/d/'+match[1]+'/preview'};
+ const value=rpc('pdfInfo',{...p,nativeOnly:true,inline:true}).then(m=>{
+  if(m.transport==='direct'||m.transport==='stream'){
+   if(!Number.isInteger(m.length)||m.length<6||m.length>550000000||m.transport==='direct'&&m.length>32*1048576)throw Error('FILE_TOO_LARGE');
+   return {title:m.title,rev:m.rev,length:m.length,direct:m.transport==='direct',stream:m.transport==='stream'};
+  }
+  throw Error('UNAVAILABLE');
  }).catch(e=>{if(privateDocMemo.get(key)?.value===value)privateDocMemo.delete(key);throw e});
  privateDocMemo.set(key,{until:Date.now()+6500,value});
  return value;
+}
+async function documentBlob(meta,p,signal){
+ const step=1048576,parts=Array(Math.ceil(meta.length/step));
+ let next=0;
+ const worker=async()=>{while(!signal.aborted&&next<parts.length){
+   const i=next++,begin=i*step,end=Math.min(meta.length,begin+step);
+   const data=await rpc('pdfPart',{...p,rev:meta.rev,begin,end},signal);
+   const part=bytes(data.base64);if(part.length!==end-begin)throw Error('MISSING');parts[i]=part;
+ }};
+ await Promise.all(Array.from({length:Math.min(3,parts.length)},worker));
+ if(signal.aborted)throw Error('UNAVAILABLE');
+ return new Blob(parts,{type:'application/pdf'});
+}
+function pdfWorkerMessage(worker,message){
+ return bounded(new Promise((resolve,reject)=>{
+  const channel=new MessageChannel();
+  channel.port1.onmessage=e=>{channel.port1.close();e.data?resolve():reject(Error('UNAVAILABLE'));};
+  try{worker.postMessage(message,[channel.port2]);}catch(err){channel.port1.close();reject(err);}
+ }),5000);
+}
+async function startPdfStream(meta,p,signal){
+ if(!navigator.serviceWorker)throw Error('UNAVAILABLE');
+ const url=new URL('./fv-pdf-sw.js',location.href);
+ const base=new URL('./',location.href);
+ const reg=await bounded(navigator.serviceWorker.register(url,{scope:base.pathname}),5000);
+ const ready=await bounded(navigator.serviceWorker.ready,6000);
+ if(signal.aborted||reg.scope!==ready.scope||!ready.active||ready.active.scriptURL!==url.href)throw Error('UNAVAILABLE');
+ const worker=ready.active,key=newNonce(), doc={p,token:session,length:meta.length,until:sessionDeadline,rev:meta.rev};
+ const close=()=>{pdfWorkerMessage(worker,{type:'fv-close',key}).catch(()=>{});};
+ await pdfWorkerMessage(worker,{type:'fv-open',key,doc});
+ if(signal.aborted){close();throw Error('UNAVAILABLE');}
+ signal.addEventListener('abort',close,{once:true});
+ return new URL('__fv_pdf/'+key+'.pdf',base).href;
 }
 async function reader(id,kind,chapter,q){
  const p={id,kind,...(kind==='manga'?{chapter:Number(chapter)}:{})};
@@ -1119,14 +1156,23 @@ async function reader(id,kind,chapter,q){
  const mast=n('div','document-mast'), back=b(kind==='manga'?'رجوع للفصول':'رجوع للعمل',()=>go('work/'+id+(kind==='manga'?'/manga':'')),'back');
  const area=n('div','document-field');
  add(stage,mast,area);mast.append(back);
- let timer,finished=false;
- cleanup=()=>{finished=true;clearInterval(timer);area.replaceChildren()};
+ let timer,finished=false,blobSrc;const ctl=new AbortController();
+ cleanup=()=>{finished=true;ctl.abort();clearInterval(timer);area.replaceChildren();if(blobSrc)URL.revokeObjectURL(blobSrc)};
  try{
   const meta=await privateDocument(p);
   if(finished||q!==epoch)return;
   mast.prepend(display(meta.title,kind==='manga'?'ch-'+p.chapter:'work-'+id,id,'h1'));
   const frame=n('iframe','document-preview');frame.title=meta.title;frame.referrerPolicy='no-referrer';
-  frame.src=meta.preview;area.append(frame);
+  if(meta.direct){
+   const file=await documentBlob(meta,p,ctl.signal);
+   if(finished||q!==epoch)return;
+   blobSrc=URL.createObjectURL(file);frame.src=blobSrc;
+  }else if(meta.stream){
+   const inline=await startPdfStream(meta,p,ctl.signal);
+   if(finished||q!==epoch)return;
+   frame.src=inline;
+  }else frame.src=meta.preview;
+  area.append(frame);
   timer=setInterval(async()=>{try{
    const d=await rpc('readerCheck',p);if(!finished&&d.rev!==meta.rev){privateDocMemo.delete(JSON.stringify(p));go(route,false)}
   }catch(e){if(!finished){clean();fail(e)}}},9000);
@@ -1137,18 +1183,36 @@ async function admin(q){
  const db=await rpc('admin');if(q!==epoch)return;
  const st=n('p','status'),form=n('form','adminform'),email=field('email','email','reader@example.com');email.dir='ltr';
  const mode=n('select');add(mode,n('option',null,'يشوف بس الأعمال المسموحة'),n('option',null,'يشوف كل العناوين المنشورة'));
+ const duration=n('select');duration.name='duration';
+ for(const [id,title] of [['permanent','دائم'],...(db.timedGrants===true?[['once','دخول مرة واحدة · ٣ ساعات'],['halfday','١٢ ساعة'],['day','يوم واحد · ٢٤ ساعة'],['week','أسبوع · ٧ أيام'],['month','شهر · ٣٠ يوم'],['custom','مدة مخصصة']]:[])]){const item=n('option',null,title);item.value=id;duration.append(item)}
+
+ const quantity=field('customQuantity','number');quantity.min='1';quantity.step='1';quantity.dir='ltr';
+ const unit=n('select');for(const [key,label] of [['hours','ساعات'],['days','أيام']]){const o=n('option',null,label);o.value=key;unit.append(o);}
+ const customFields=add(n('div','controls duration-custom'),formLabel('العدد',quantity),formLabel('الوحدة',unit));
+ const syncCustom=()=>{const on=duration.value==='custom';customFields.hidden=!on;quantity.disabled=!on;unit.disabled=!on;quantity.max=unit.value==='days'?'365':'8760';};
+ duration.addEventListener('change',syncCustom);unit.addEventListener('change',syncCustom);syncCustom();
  mode.options[0].value='allowed';mode.options[1].value='catalog';
  const list=n('div','checker');
  for(const w of db.works){const input=n('input');input.type='checkbox';input.value=w.id;input.name='works';list.append(add(n('label'),input,n('span',null,w.title)))}
- add(form,formLabel('إيميل القارئ',email),formLabel('طريقة عرض المكتبة',mode),n('p','quiet','علّم على الأعمال اللي يقدر يفتحها.'),list,submit('احفظ الإذن'),st);
- async function save(p){await rpc('grant',p);go('admin',false)}
- form.onsubmit=async ev=>{ev.preventDefault();try{await save({email:email.value,mode:mode.value,active:true,works:[...list.querySelectorAll('input:checked')].map(a=>a.value)})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}};
+ add(form,formLabel('إيميل القارئ',email),formLabel('طريقة عرض المكتبة',mode),formLabel('مدة إذن القراءة',duration),customFields,n('p','quiet','علّم على الأعمال اللي يقدر يفتحها.'),list,submit('احفظ الإذن'),st);
+ let saving=false;
+ async function save(p){
+  if(saving)return;
+  saving=true;
+  const controls=x.querySelectorAll('button,select,input');
+  const enabled=Array.from(controls).filter(c=>!c.disabled);
+  for(const control of enabled)control.disabled=true;
+  st.textContent='جاري حفظ الوصول في الموقع وDrive…';
+  try{await rpc('grant',p);go('admin',false)}
+  finally{for(const control of enabled)control.disabled=false;saving=false}
+ }
+ form.onsubmit=async ev=>{ev.preventDefault();try{await save({email:email.value,mode:mode.value,active:true,duration:duration.value,...(duration.value==='custom'?{durationMinutes:Number(quantity.value)*(unit.value==='days'?1440:60)}:{}),works:[...list.querySelectorAll('input:checked')].map(a=>a.value)})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}};
  const table=n('div');
  for(const g of db.grants){
   const row=n('div','panel'),e=n('b',null,g.email);e.dir='ltr';
-  add(row,e,n('p','quiet',g.active?'الإذن شغّال':'الوصول مسحوب'),
-   add(n('div','controls'),b('عدّل',()=>{email.value=g.email; mode.value=g.mode;for(const k of list.querySelectorAll('input'))k.checked=g.works.includes(k.value);email.focus();}),
-   g.active?b('اسحب الوصول',async()=>{try{await save({email:g.email,mode:g.mode,active:false,works:g.works})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}},'control danger'):null));
+  add(row,e,n('p','quiet',g.drivePending?'الحفظ على Drive لسه ما اكتملش. الوصول من الموقع متوقف.':g.active?(g.endsAt&&g.endsAt<=Date.now()?'مدة الإذن خلصت':g.duration==='once'||g.once?(g.onceUsed?'الدخول لمرة واحدة: اتستخدم':'الدخول لمرة واحدة: متاح'):'الإذن شغّال'):'الوصول مسحوب'),
+   add(n('div','controls'),b('عدّل',()=>{email.value=g.email; mode.value=g.mode;duration.value=g.duration||(g.once?'once':'permanent');if(g.duration==='custom'){unit.value=g.durationMinutes%1440===0?'days':'hours';quantity.value=g.durationMinutes/(unit.value==='days'?1440:60);}syncCustom();for(const k of list.querySelectorAll('input'))k.checked=g.works.includes(k.value);email.focus();}),
+   g.active||g.drivePending?b('اسحب الوصول',async()=>{try{await save({email:g.email,mode:g.mode,active:false,duration:g.duration||(g.once?'once':'permanent'),works:g.works})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}},'control danger'):null));
   table.append(row)
  }
  const pub=n('div','checker');
