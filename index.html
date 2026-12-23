@@ -351,7 +351,9 @@ html{background-color:#09121f}
 .cover-shelf .cover-card:hover:not(:disabled){border-color:#78b7ff}.cover-shelf .cover-card:disabled{opacity:.68}
 .cover-card .cover-face,.cover-card .cover-strip{display:block;flex:0 0 auto;position:relative;min-width:0}
 .cover-card .cover-face{aspect-ratio:2/3;background:#0b1724;overflow:hidden;display:grid;place-items:center}
-.cover-face img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.cover-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.cover-card[data-cover-fit="edge"] .cover-face img{object-fit:cover}
+.workhero img,.cover-face,.manga-page-slot img,.fv-novel-sheet canvas{-webkit-touch-callout:none}
 .library.cover-shelf .cover-face{aspect-ratio:481/680}
 .library.cover-shelf .cover-face img{object-position:center;background:#0b1724}
 .cover-shelf .cover-card{position:relative;transform-origin:50% 58%;box-shadow:none;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
@@ -361,9 +363,11 @@ html{background-color:#09121f}
 }
 @media(prefers-reduced-motion:reduce){.cover-shelf .cover-card{transition:none}}
 .brand-type-art{display:block;max-width:100%;width:auto;height:.95em;object-fit:contain;object-position:right center}
+.manga-master-title>.brand-type-art{width:min(100%,37rem);height:auto}
 .cover-name>.brand-type-art{height:1.3em}
 .cover-ordinal>.brand-type-art{height:1.18em}
 .work-synopsis img{display:block;width:100%;height:auto;margin-inline-start:0;margin-inline-end:auto}
+.synopsis-loading{display:block;min-height:4.8em;max-width:30rem;border-radius:5px;background:repeating-linear-gradient(transparent 0,transparent .38em,#69839b22 .38em,#69839b22 .68em,transparent .68em,transparent 1.45em)}
 .cover-face .cover-placeholder{display:grid;place-content:center;place-items:center;gap:5px;width:100%;height:100%;padding:16px;text-align:center;background:radial-gradient(ellipse at 50% 42%,#1b3450,#0a131f 73%);font:600 clamp(.7rem,2.7vw,.86rem)/1.4 var(--font);color:#a9c0d6}
 .cover-placeholder-mark{display:grid;place-items:center;border:1px solid #36556f;color:#aad2ef;border-radius:6px;width:36px;height:49px;padding:5px;font:600 1.1rem/1 var(--display)}
 .cover-card .cover-strip{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:10px 12px;min-height:73px;border-top:1px solid var(--outline)}
@@ -428,11 +432,13 @@ html{background-color:#09121f}
 @media(max-width:390px){.fv-novel-header{gap:.35rem;padding:.35rem .48rem}.fv-novel-title{font-size:.96rem}.fv-novel-tools{gap:.22rem}.fv-novel-tools button{padding-inline:.45rem}.fv-novel-page-number{margin-inline-end:.15rem}.fv-novel-page-number input{width:2.65rem}}
 
 /* Invert only the painted interior, not the cover, text layer, or underlying PDF. */
-.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]){background:#121212;color:#e3e7eb}
-.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]) canvas{filter:grayscale(1) invert(1) contrast(.88)}
+.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]){background:var(--base);color:#e3e7eb;isolation:isolate}
+.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]) canvas{filter:grayscale(1) invert(1) brightness(.94);mix-blend-mode:screen}
 .fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]) .textLayer ::selection{background:#75aaff80;color:transparent}
 .fv-novel-theme[aria-pressed="true"]{border-color:#8fc4ff;background:#192b40}
 .fv-novel-theme{min-inline-size:3.2rem}
+.fv-novel-tools .fv-novel-mark{padding-inline:.5rem;white-space:nowrap}
+.fv-novel-mark[data-saved=true]{box-shadow:inset 0 0 0 1px #8fc4ff}
 @media(max-width:349px){.fv-novel-tools{flex-wrap:wrap}}
 
 .document-inline .document-field.fv-novel-field{background:#09121f}
@@ -441,7 +447,7 @@ html{background-color:#09121f}
 .fv-novel-header .fv-novel-title{margin-inline-end:auto}.fv-novel-header .fv-novel-title .brand-type-art{width:auto;max-width:min(190px,45vw);max-height:1.8em;object-fit:contain}
 @media(max-width:510px){.fv-novel-header .back{order:0;min-block-size:2rem;padding-inline:.2rem}.fv-novel-tools{margin-inline-start:auto}}
 .fv-novel-scroll:not(:focus-visible){outline:0}
-.fv-novel-tools img.fv-tool-glyph{display:block;height:1.12rem;width:auto;max-width:5rem;object-fit:contain}
+.fv-novel-tools img.fv-tool-glyph{display:block;height:1.16rem;width:auto;max-width:5.8rem;object-fit:contain}
 .document-field.fv-novel-field{height:calc(100dvh - 72px)}
 
 </style>
@@ -487,40 +493,40 @@ async function rpc(method,payload={},signal){
  }catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('UNAVAILABLE');throw e}finally{clearTimeout(max);signal?.removeEventListener('abort',cancel)}
 }
 function emailRouteLookup(inp,send,stage){
- let stamp=0,last='',result=null,delay,controller;
+ let last='',result=null,pending=null,controller,debounce;
  const normalized=()=>inp.value.trim().toLowerCase();
- function queue(force=false){
-   const email=normalized();
-   if(!force&&email===last)return;
-   last=email;result=null;const seq=++stamp;
-   clearTimeout(delay);controller?.abort();send.disabled=true;
-   if(!inp.validity.valid||!email)return;
-   const ac=new AbortController();controller=ac;
-   delay=setTimeout(async()=>{
-    try{
-     const answer=await rpc('fvLoginKind',{email},ac.signal);
-     if(seq!==stamp||!inp.isConnected||email!==normalized())return;
-     if(typeof answer?.google!=='boolean')throw Error('UNAVAILABLE');
-     if(answer.google){
-      const state=newNonce(),verifier=newNonce();
-      const challenge=base64web(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
-      if(seq!==stamp||!inp.isConnected||email!==normalized())return;
-      result={email,state,verifier,challenge,google:true};
-     }else result={email,google:false};
-    }catch(_){
-     if(seq===stamp&&inp.isConnected)stage.textContent='ما قدرناش نجهّز الدخول. جرّب تاني.';
-    }finally{
-     if(seq===stamp&&inp.isConnected&&!inp.readOnly)send.disabled=false;
-    }
-   },220);
+ const valid=()=>inp.validity.valid&&!!normalized();
+ function edit(){
+  const email=normalized();
+  send.disabled=!valid();if(email===last)return;
+  last=email;result=null;pending=null;clearTimeout(debounce);controller?.abort();
+  if(valid())debounce=setTimeout(()=>load().catch(()=>{}),180);
  }
- inp.addEventListener('input',()=>{stage.textContent='';queue()});
- inp.addEventListener('change',()=>queue());
- inp.addEventListener('focus',()=>queue());
- queue(true);
- return ()=>{if(result?.email===normalized())return result;queue(true);return null};
+ function load(){
+  clearTimeout(debounce);
+  const email=normalized();if(!valid())return Promise.reject(Error('INVALID'));
+  if(result?.email===email)return Promise.resolve(result);
+  if(pending?.email===email)return pending.promise;
+  controller?.abort();const ac=new AbortController();controller=ac;
+  let job;job=(async()=>{
+   const answer=await rpc('fvLoginKind',{email},ac.signal);
+   if(typeof answer?.google!=='boolean'||email!==normalized()||!inp.isConnected)throw Error('UNAVAILABLE');
+   let flow={email,google:answer.google};
+   if(answer.google){
+    const state=newNonce(),verifier=newNonce();
+    const challenge=base64web(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+    if(ac.signal.aborted||email!==normalized()||!inp.isConnected)throw Error('UNAVAILABLE');
+    flow={...flow,state,verifier,challenge};
+   }
+   result=flow;return flow;
+  })().finally(()=>{if(pending?.promise===job)pending=null});
+  pending={email,promise:job};return job;
+ }
+ for(const event of ['input','change','focus'])inp.addEventListener(event,()=>{if(event==='input')stage.textContent='';edit()});
+ edit();
+ return {cached:()=>result?.email===normalized()?result:null,load};
 }
-function authenticateGooglePopup(flow){
+function authenticateGooglePopup(flow,reserved){
  const url=new URL(PAGES_OWNER);
  for(const [k,v] of Object.entries({action:'owner-popup',state:flow.state,challenge:flow.challenge}))url.searchParams.set(k,v);
  return new Promise((ok,fail)=>{
@@ -547,7 +553,7 @@ function authenticateGooglePopup(flow){
     }catch(e){finish(null,e)}
   }
   window.addEventListener('message',receive);
-  try{popup=window.open(url.href,'_blank','popup,width=500,height=650')}catch(_){}
+  try{if(reserved&&!reserved.closed){popup=reserved;popup.location.replace(url.href)}else popup=window.open(url.href,'_blank','popup,width=500,height=650')}catch(_){}
   if(!popup){finish(null,Error('POPUP_BLOCKED'));return}
   timer=setTimeout(()=>finish(null,Error('LOGIN')),30000);
  });
@@ -705,7 +711,7 @@ function fail(e){
  const x=shell();add(x,n('h1',null,'تعذّر فتح الصفحة'),n('p','error',labels[e.message]||labels.UNAVAILABLE),b('رجوع',()=>go('home'),'back'));
 }
 function reset(){
- clean();if(fvColdPacked){fvColdPacked.ctl.abort();fvColdPacked=null}privateDocMemo.clear();returnPoints.clear();routeReady=null;session='';sessionDeadline=0;clearTimeout(sessionTimer);owner=false;epoch++;
+ clean();fvReadingViewer='';try{localStorage.removeItem(FV_READING_VIEWER)}catch(_){}if(fvColdPacked){fvColdPacked.ctl.abort();fvColdPacked=null}privateDocMemo.clear();returnPoints.clear();routeReady=null;session='';sessionDeadline=0;clearTimeout(sessionTimer);owner=false;epoch++;
  try{sessionStorage.removeItem(AUTH_KEY_NAME);localStorage.removeItem(AUTH_KEY_NAME)}catch(_){}
  for(const [k,v] of artMemo)if(!k.startsWith(':')){v.then(URL.revokeObjectURL).catch(()=>{});artMemo.delete(k)}
  $('#menuBtn').hidden=true;$('#nav').hidden=true;
@@ -715,11 +721,21 @@ function field(name,type='text',ph=''){
 }
 function formLabel(txt,i){const x=n('label',null,txt);x.append(i);return x}
 function submit(txt){const x=n('button','control primary',txt);x.type='submit';return x}
+let fvReadingViewer='';
+const FV_READING_VIEWER='fv-reading-viewer-v1';
+async function fvReaderGuestScope(email){
+ try{const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('FReScAVeRsE reading position:'+email.trim().toLowerCase()));return Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,'0')).join('')}catch(_){return ''}
+}
 function finishLogin(d){
      session=d.token;owner=d.owner;
      try{sessionStorage.removeItem(FV_RETURN_KEY)}catch(_){}
      if(location.pathname===FV_LOGIN_PATH)canonicalize(pending);
      sessionDeadline=d.until||Date.now()+(d.owner?4:3)*3600000;
+     fvReadingViewer=owner?'owner':'';
+     if(!owner)try{
+       const old=JSON.parse(localStorage.getItem(FV_READING_VIEWER)||'null'),scope=d.readingScope||(old?.until===sessionDeadline&&old.scope)||'';
+       if(/^[0-9a-f]{64}$/.test(scope)){fvReadingViewer=scope;localStorage.setItem(FV_READING_VIEWER,JSON.stringify({scope,until:sessionDeadline}))}
+     }catch(_){}
      try{
        const record=JSON.stringify({token:d.token,until:sessionDeadline});
        if(owner){localStorage.removeItem(AUTH_KEY_NAME);sessionStorage.setItem(AUTH_KEY_NAME,record)}
@@ -790,24 +806,29 @@ SOFTWARE.
   const classified=step?null:emailRouteLookup(inp,send,stage);
   f.onsubmit=async ev=>{
    ev.preventDefault();if(send.disabled)return;
-   const selected=step?null:classified();if(!step&&!selected)return;
+   if(!step&&!inp.validity.valid){inp.reportValidity();return}
+   const cached=step?null:classified.cached();
+   let reserved=null;
+   if(!step&&!cached)try{reserved=window.open('about:blank','_blank','popup,width=500,height=650')}catch(_){}
    send.disabled=true;inp.readOnly=true;stage.textContent='';
    try{
     if(!step){
      email=inp.value.trim();
+     const selected=cached||await classified.load();
      if(selected.google){
-       const next=authenticateGooglePopup(selected);
+       const next=authenticateGooglePopup(selected,reserved);
        stage.textContent='جاري تأكيد الحساب مع جوجل…';
        const identity=await next;
        finishLogin(identity);return;
      }
+     if(reserved&&!reserved.closed)reserved.close();reserved=null;
      await rpc('requestCode',{email});step=1;stage.textContent='لو الإيميل مسموح له، هيوصل الكود. بص في الرسائل غير المرغوب فيها كمان.';draw();
     }else{
      const d=await rpc('verifyCode',{email,code:inp.value.replace(/[٠-٩]/g,ch=>'٠١٢٣٤٥٦٧٨٩'.indexOf(ch)).trim()});
-     finishLogin(d);
+     finishLogin({...d,readingScope:await fvReaderGuestScope(email)});
     }
    }catch(e){stage.textContent=e.message==='POPUP_BLOCKED'?'اسمح بفتح نافذة تسجيل الدخول من المتصفح وحاول تاني.':labels[e.message]||labels.UNAVAILABLE}
-   finally{inp.readOnly=false;send.disabled=false}
+   finally{try{if(reserved&&!reserved.closed)reserved.close()}catch(_){}inp.readOnly=false;send.disabled=false}
   }
  }
  draw();
@@ -1221,13 +1242,15 @@ function shape(txt,id,fn,disabled=false){
 }
 async function work(id,q){
  const x=shell('work '+id);add(x,n('p','shell quiet','جاري فتح العمل…'));
+ const synopsisWidth=[280,360,460,540].find(v=>v>=Math.min(540,Math.max(200,innerWidth-24)))||540;
+ const synopsisArt=workType[id]?rpc('cardArt',{kind:'synopsis',id,width:synopsisWidth}).catch(()=>null):null;
  const w=await rpc('work',{id});if(q!==epoch)return;
  const root=n('section','workhero'),side=n('div','work-copy'),im=n('img','scene'), logo=n('img');im.alt='';logo.alt='';
  if(!w.art)im.hidden=true;
  if(w.art){const prev=BOOT_BRAND.workPreview[id];if(prev){im.src=prev;im.classList.add('ready')}loadImage(im,asset(w.art,id)).catch(()=>{});}
  if(id==='master'){logo.className='work-emblem master-approved-emblem';logo.decoding='async';side.append(logo);loadImage(logo,Promise.resolve(siteAsset('master-code-zero-dark.webp'))).catch(()=>{})}
  else if(w.logo){logo.className='work-emblem';loadImage(logo,asset(w.logo,id)).catch(()=>{});side.append(logo)}
- add(side,b('رجوع للعالم',()=>go('home'),'back'),display(w.title,'work-'+w.id,w.id),synopsis(w,q),
+ add(side,b('رجوع للعالم',()=>go('home'),'back'),display(w.title,'work-'+w.id,w.id),synopsis(w,q,synopsisArt,synopsisWidth),
  add(n('div','work-actions'),shape('رواية',id,()=>go('work/'+id+'/novel'),!w.novel),shape('مانجا',id,()=>go('work/'+id+'/manga'),!w.manga.length)),
  !w.manga.length?n('small','quiet','المانجا غير متاحة للقراءة حاليًا.'):null);
  if(id==='mahwoos'){
@@ -1245,28 +1268,32 @@ async function work(id,q){
  if(w.novel&&owner){const warm=()=>{if(q===epoch&&session)privateDocument({id,kind:'novel'}).catch(()=>{})};if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:450});else setTimeout(warm,120)}
 }
 
-const workType={master:991,hunter:992,ghoul:993,mahwoos:994};
+const workType={master:995,hunter:992,ghoul:993,mahwoos:994};
 function brandText(target,label,art){
  if(!art)return target;
  const im=n('img','brand-type-art');im.src='/FReScAVeRsE/'+art;im.alt='';im.decoding='async';
  im.decode().then(()=>{target.replaceChildren(n('span','sr',label),im)}).catch(()=>{});
  return target;
 }
-function synopsis(w,q){
- const p=n('p','work-synopsis',w.desc);if(!workType[w.id])return p;
- requestAnimationFrame(async()=>{
-   const width=p.clientWidth||340;
-   const variant=[280,360,460,540].find(v=>v>=width)||540;
-   try{
-     const result=await rpc('cardArt',{kind:'synopsis',id:w.id,width:variant});
-     if(q!==epoch||!p.isConnected||result.type!=='image/webp'||typeof result.base64!=='string'||result.base64.length>140000)return;
-     const payload=bytes(result.base64);if(!coverImageBytes(payload,result.type))return;
-     const src=URL.createObjectURL(new Blob([payload],{type:result.type}));
-     const im=n('img');im.src=src;im.alt='';im.style.maxWidth=variant+'px';
-     try{await im.decode();if(q===epoch&&p.isConnected){p.replaceChildren(n('span','sr',w.desc),im);}}
-     finally{URL.revokeObjectURL(src);}
-   }catch(_){}
- });
+function synopsis(w,q,art,variant){
+ const p=n('p','work-synopsis');
+ if(!art){p.textContent=w.desc;return p}
+ p.append(n('span','sr',w.desc),n('span','synopsis-loading'));
+ p.lastChild.setAttribute('aria-hidden','true');
+ p.setAttribute('aria-busy','true');
+ const fallback=()=>{if(q===epoch&&p.isConnected){p.removeAttribute('aria-busy');p.textContent=w.desc}};
+ let timer;
+ const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),6500)});
+ Promise.race([art,deadline]).then(async result=>{
+  if(q!==epoch||!p.isConnected)return;
+  if(!result||result.type!=='image/webp'||typeof result.base64!=='string'||result.base64.length>140000){fallback();return}
+  const payload=bytes(result.base64);if(!coverImageBytes(payload,result.type)){fallback();return}
+  const src=URL.createObjectURL(new Blob([payload],{type:result.type})),im=n('img');
+  im.src=src;im.alt='';im.style.maxWidth=variant+'px';
+  try{await im.decode();if(q===epoch&&p.isConnected){p.removeAttribute('aria-busy');p.replaceChildren(n('span','sr',w.desc),im);}}
+  catch(_){fallback()}
+  finally{URL.revokeObjectURL(src)}
+ }).catch(fallback).finally(()=>clearTimeout(timer));
  return p;
 }
 const coverNumerals=new Intl.NumberFormat('ar',{numberingSystem:'arab',useGrouping:false});
@@ -1282,7 +1309,7 @@ function coverShelf(q){
  const obs=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
   for(const e of entries)if(e.isIntersecting){const item=targets.get(e.target);obs.unobserve(e.target);targets.delete(e.target);if(item)queue.push(item)}
   pump();
- },{rootMargin:'100px'}):null;
+ },{rootMargin:'160px'}):null;
  function close(){
   closed=true;abort.abort();obs?.disconnect();targets.clear();queue.length=0;
   for(const src of urls)URL.revokeObjectURL(src);urls.clear();
@@ -1290,7 +1317,7 @@ function coverShelf(q){
  cleanup=close;
  const valid=()=>!closed&&q===epoch&&!!session;
  function pump(){
-  while(valid()&&active<2&&queue.length){
+  while(valid()&&active<3&&queue.length){
    const x=queue.shift();active++;
    (async()=>{
     let src;
@@ -1341,11 +1368,13 @@ async function manga(id,q){
   const i=Number(c.number);if(!Number.isSafeInteger(i)||i<1||i>999)continue;
   const a=coverCard({className:'chapter',title:c.title,ordinal:'الفصل '+(chapterOrdinal[i]||coverNumerals.format(i)),observe,artNumber:id==='master'&&i<=12?i:0,
    payload:c.cover===true?{kind:'chapter',id,chapter:i}:null,onClick:()=>go('work/'+id+'/manga/'+i)});
+  if(id==='master'&&i===2)a.dataset.coverFit='edge';
   g.append(a);
   const warm=()=>{if(q===epoch&&session&&owner)privateDocument({id,kind:'manga',chapter:i}).catch(()=>{})};
   a.addEventListener('pointerenter',warm,{once:true,passive:true});a.addEventListener('focus',warm,{once:true});
  }
- x.replaceChildren(b('رجوع للعمل',()=>go('work/'+id),'back'),display(w.title,'work-'+w.id,w.id),display('فصول المانجا','chapters','','h2'),g.children.length?g:n('p','quiet','مفيش فصول متاحة حاليًا.'));
+ const title=display(w.title,'work-'+w.id,w.id);if(id==='master')title.classList.add('manga-master-title');
+ x.replaceChildren(b('رجوع للعمل',()=>go('work/'+id),'back'),title,display('فصول المانجا','chapters','','h2'),g.children.length?g:n('p','quiet','مفيش فصول متاحة حاليًا.'));
 }
 async function library(q){
  const x=shell(),data=await rpc('state');if(q!==epoch)return;
@@ -1463,11 +1492,11 @@ async function mountPacked({area,meta,ctl,fetchPart,onCleanup,active,onError}){
 }
 
 return {mountPacked};})();
-const FV_NOVEL_GLYPHS={"عرض الشاشة":"data:image/webp;base64,UklGRqQHAABXRUJQVlA4TJgHAAAv4AAOEMenqG0jyfzRDop79z/pcy8gKJEkisEYQ4WhhaHG0MOQYwDA8CtoUdtm2LEqNsa2bdu2bdtIZo7Gtm3btm0GY3Nn7/c6qa6u7pOsw4uI/kOQJLlt0wfntARAEqB/IP4jrgw1bFasqipwAhMwLSRW+vEetnM7OMlewY8WqQInLP6HORMi0j5gpe2tNzZbwkVF4ITF7wBwNvc9sL1l/WKzRvDd0xA4gQkDwAlAG1u5n8RmN4FchsAJTNAp4GrRp8BaT31ZtiY2lxptwbtL6LkBNFMFTlAVcparyUTmCDZYeXnGRfMWpC34FB/02nngV1XghFWhy5IJIbLP87L0ApeSmH7g0hR8GjTbMWC7HNgm/iIhVRsAZ2XTNJ815fwIMEjHXuCpHNgeOZ43iZd83HXzDAVnK2EqWrd/Sn2CcULHFmCVHNgW2SKJiZdtZVntQCNjWgpz97T7p8xnvRexGl4kkgPbIUsExMvm/1nzV4WsTCXyiqxLfc1c0uOxoIrILEI2Z9WwEE4ZAtthMAC74p9mhAvNy9WdVCLzc/aYtWNa3JfyraoIOk2ERpuhcMwObrOA0yHxzxaWad2fTwB3Sj8Fdvuo7dThthD41ugE6LTxsZSBbWjx8iXFD07oGA5ADADt1NbqKAnADwAWmRoTSxnYhjbA9hc3G7R4AVE6vHcA57LfBBaahF+g1T/9gKhcS4CTQaaGKSyIhwuMbOOuff5+Z3Zei9fLfQBo3dZ9dnMuVKS8zVJ3oTZFr38GEZlduC/ndLBWnx8xBI53PMPleY0zzE2f98hvSHJrhfKdFCqESPW7hzDxi2b/9M4W93fCQoS5rrDLENhumdsMnzy4WUoru411KGqStsK3jCd4LWG9ZgcbDLG7f9rAxj8jsHevK0jl2FJA23iUVVuz6wf/BIjsOBx62/C8g/EGPe3WBJb/CYGbPkZR33tpKuJUu+2pw2MzwKdR/qIuTLZuIT/TG6aC3WrDXNsDBy3FpDrr2YFza+sy6b1TFmi9+j100TEPiJmdIm4jA1ut7+m+KDq/od0qQ5jdgTPcwowjr46Mrm0ZVSMx7N0lDX2BrTmkCF4OrlvWFXjrJalmh2ENlYt/6CCrZpd8Efzc3KVAUq/EOduucUptjWKU6hh1XmlyMqQ/mcx8AfiGs+WMIW7z1YI8a6WjdQBV5NWEFUkLy9Z1UCkE1YT1wCLFLKNcr39MSi4UKda7AIe/wcmnPsZ5n15YrREPm7kJo82Q0uxvKdfd60RcjQNGyCNrylel5xbZOeWZmBNyCTmwJYWPG6f88wvZTRJV/QKUVgxSH+PmyMOyY4mVIX6HymqB97MrHOokP7x9ArMlmWJpZ9zRXfaqh/JMxhUky2RJ7TOGo7i50Nt8g/seqsgWwYtA2faylleOn8OV2sFQk0XSXtV142cGOUA9mCnPf5ism9H3S2Z5EAhTSc5dIRSB9XWOkK3S2suWc1FQPq6vwHDDcuCCv0WpcbVX3YhbwQWloj9yK9S/bRyKe8yQUzpZrJux2n0hyc1O5b2GFUIoAusbSbo4vVbqhZr4yHAWLwPeJTU85j2ewRpfFxxqmMvfO2XxnhveHngNdRS8rs4SCnNutM0uH9ZABshRonngrplxylI5YU1cqonrSR8hVIEtLIc2xEYqfsxX64rZZNkAIUv5AQxbSt/bfB6XUy1N3eHq60EUymq9Et439lRs0L4uLmn86Qjg7c5RVUJEsh9FZUdho59WxoJP+Hhseqcifj3gQxfFbsYRm0sZWE/yOqfhaIUUJ1OaLYEy1Ryw8JKLR4p9cB+A0W7SlHUATzaMHdCpdce+Y+bvjYAjQmm60pfA1gAvl05aMzRs3h0Abk5tX7PZ8MMYy3Vj/hVP2TTg084Ja2aoMzYfcRRDOd8DOE7N/G3+4PApqz74CaEOPC6shKrrGgybuvZoBDyQot5e8nvY8CEjxvwxZdbK/ddeGBeBzVQ5rwA8WrNpz5DBVzGvsibLlJ8qK0Syr9hR6xSLPsu1/L1JCiFMAw9WWIxcMTWxUqeVm7AyWKm9wqSqvzM6UVyIX5Sc2pobrxuvLGesvlithhCKwOY+Ghxye2ZFKZP/kVlR3HyfN+fWm/uHl3TJJF1joxUO1fqm2kG0HLL1pcGPYMXqUjOjY97Jr5K3XgU/qbzyFMI08EAFDLqJ4l90fTvQw2yp9VE33uHw8sJi5blv7MuCothVg0/1pYcNrWdddsJ21c17tVbGz82E8MzfcfaFnwuEqPgFY7T+QpgHrmfm+9K4Ma8WZc71YMuYSuaX89CXv5p6c3xev9I+woZKNO3Rd1f0kV6J424pjdff//r64q/pVXfRSiOqKTuo/cn3ro/KjG+v/KbYU/iECiESDzr59HvM9SXd4u6WZoE/LHBX+P7i2oo+hmgBrVdde/vT8fHF41vH104a2LJIgNCqXrtFgz043z+9c3n/snH9m5dNIf5iyufZMPEXV0Mo9Rcn3/d7bn9tUt6j31/cy3W+hP6lqRQF08RfmKyLnfAmyV/X72m7MQagh/hLUmTRgQcupLrq8dfEp96ar4aFbj7xl1VBrXY5gI7iL62SdT++XPyfqAQ=","ليلي":"data:image/webp;base64,UklGRowDAABXRUJQVlA4TH8DAAAvdMAPEKemoG0bKfzRHoXuyQ7CpM89gaQtnD/ZpA2dS+0b0BvYgQFghnaoAn5CZi8Dpt0SkcVargko6H4zKANXnp8fs2eeIjVQVcJU9BkA2bZtG5J0yrZt27btatu2bdu2bdtO7D+KiBt1I262niL6PwH0X6T9Ii4ZpaKa+YKH24O1gsowclmPy2Jyug0ejcAPWyHNB5ebAOKFdILPDQCtQtrL5yKAmULazOc0gH1CWsHnMIDHQprPZw+ALUKaymcr8MpTSGP4rAHOkZCH8FkqrA4+84RVy2e6sIr5jBdWBp+RwEkxxfMZAhwQUwifLmCnmLz4NAMbxWTHpwpYISb6yaUEmCKot6oGN7DkAH2CeqhqVT9LClAmJIfKN6pODWaJA+KF41Ewctunl3dVvRrBEgqzqxCcyqtrm3uGTZi/8dRjSOv34xWbO+aw+OEOCXHuT6jcRutgsGGKx1UWV2wSw0OwP1rmS3OAKqY8YCqDLUYIIRPKP+8uaQ8nIuoDPhYpOaYtArAqUoEM2UzVjnqZzAC8LCRpKgDcW7Vz14Itx+4Y8QTSG2vnLx83deGWj05Mk54NttWHb/eGp0q4byuxeQP2UTLKG4l9K+72OulBGjN422sZZEtoKZvZ5wxbhQqnC8C7eVH6ICKrhOG73wPxMiFfmc5T8heWN7YqKPAZAPORfh99SMO2vrCWocZfSic7HImqvyj9GEWqU79Bajw6JFQHvnULrwGLSTFl2wsY7u+YGEOynhPOPP5uvLp+qA8NYIuM9P7KtkDtBJeN2/4AsrlK2p6qJH22b1ptpC0Pu7D8zomrz34E4zMrfVitM7PIGu4dWja+vyY7OtDbxc7K3tU7ICajvH34rM1nnpig1rQ7m/QaNumeCg1fGR9Gus6afUtzn/eNiKSBdZNx1QQRRQ/beF8zz3eNy7OjgW56k0pEU28HakTqWzXj2Gc+hhtbJ9aEEM9GAz6k00TgTpB2pNbBuR0TVx65+8HA8uPJlcMbZ/QXR9oR71oDgA/LAOBugKZY7dwDoxLiIoK8nUm7EwHAfEnyMV4n+pwHmAfZ7wU+ZZElXWAeRORw8EsuWdZsIiLHFPqt9j8eS0RJRzwtit8NvIilxLe45GlBfK8DeNH4BsAlT8sxGtLPkHZbDqs1AI74ngYwjyyo9XoccyLXs1hIFtV6rBMRuY2i/x0BAA==","نهاري":"data:image/webp;base64,UklGRoQDAABXRUJQVlA4THgDAAAvVQAOEC+moG0byfzRHoV91UGY9Lk3kLZt6G13s2nbkDlE7Rm4N+AEApAIEEF4IAiuXrmSLUPQQgwBAnwy3VNgAi9gtBd547AZaGnuYQeRmfOgXwmAbNu2DUk6EZll27Zt22zbtm3btm27E/vHOiIuMrL1FtF/B24jKZJr9hhqed9A/wWJqXFLytFFbmkEbinhi1tSz8AtRUFasdUU/tLa7TtMGapTUosdMGd8llNrA4DNZnghp+irZo4Zbks+KfsKLCAzXNQ+IjcWkilOSv9QIpljH9zzSLGDR2mMcg9refLwc0OqO1jCMx+AfYbFJQKvhcmYxXMXAHAqyBWtR7BexkSOdOizwRWtbwLFEoY4Zt79ph+18q3LAdzwFNfNcTUnYPCBZo98600AMFVcM1viQ4XIo/8J8Eq+dbnmWxxbRT1DNdtE/bEmeDscKre1QNYBwBDbmUdeRvls53MNBSZ847YWEfIS+B7KlAWMGqUxRT9SjBX28luLpBU4QEzrgZd+BrFMI4wGccu5rcVyBDuZvL8CmGIQBiw2Ol5gkHKviddaUDY2sWtsBvDOsKeqDmwwCDc8t475csvCbS2Yw2PYIj8wz4IvcFfV61tKv/h03waahFtz2lfszOAUGQWA6YrOCWC3j37LKCL/hlXvAGyUa602Tpq/ZvepN8BTlcNyGQDur581VaFlAD7tW75nxfTPe287oIvj4bH1i+dt3y3Yeg2MmUu8FMIQC9VBPMKtPzAInAA2Mni/5rGdchoIt4bRWeKL+KjjVInGcBxIoYTVNo6zJOTdmjJVQNCr2Zo7RKRsY/iwoVTXKvkkAPHW31/d2junwYuEMnyAmg6+v11J2ug989756dwhbPVmbEar8Ba2B7rWrozX48kiZZ79yGV0sJ5uIxMyEQViJ4AvI4yl3DRogrTvtxURnQDuzC6M8QrLqJt2qcP1Im9jLInwvAlmEiX4qpoA/nQVX4LEapYzXSBxfqc2qkQxD8bxOj8HlokWXclgL5F4fALYpEbfA8azJGxwAG9CRSnzHHrfukiYzzEA2HEHYIzInt12AJDZrjJXPbTZH61IInHhjzXXv2jWEGWvP3LXCV2uSF6/qbJXd/FPgUuhZV+B7RYir8btXw2LNY3MTdLzS6FEVd93WUkX/879NgB9ZHaSdVtDjpW5OgZObaH/5BA="};
+const FV_NOVEL_GLYPHS={"عرض الشاشة":"data:image/webp;base64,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","نهاري":"data:image/webp;base64,UklGRmIFAABXRUJQVlA4TFYFAAAvdQAREI+nkG0EqP68B/EQDPzgE0jawrsnlsETIQDAoUdwR4AAABAMCAABACAoEIIOwQxpt20ZkvSqunps27Zt27Zt27Zt27Zt2+3O6ry/ISNeRGTX6FtE/yeA/ns28v6W2iPu7yjbz9+S9xx+S6PhrnhdA0TxaHfFPYyZgeEWXBX3IICZAeG1q+Lsh3NmILjnqjUQDwgAF13V3RaElAkAR11FvR0h5SkA7nAX9QFCy5Nbs0w++SbkxrTketa6jPqGVCCXZt7hh/BTZi3z3UbpyKVdf0J+SssU17nUsxBcO7GO4WbyT8kfO3ybwC+to6eRpNHA8aqxYQEU8+loY6QNnPuyuK4jnO9Wj+o5+SoAfxwd9Y3sFOBzGZ7vYWdTuSMBPKjjJWetT7hK4nhNORVNxA8T4UcuVlN8T29oPxAyPJikhSOGSTqhO6OYiYaQn2CdAXaYqQ3czUzc6ukk1xGWR5bLxHoGijEKA0AjIydwJSVpLQvgsk+SxoDv6+TpzyUjGSsdb5MayGGfT0J6twLAZEl8A9Uik5CnxkHbsUWWPNyB5ZxMTRXGv05FejNEO/xlRWTpW7yXnHk32sARWRMI7QqMYWMVDtQjzZMgfJ5E9FWb5207AVHJhzgq8xwQoDrjQiWFa6XiaGomwjrRC22lopJKKOmNzTJK/tzxyCNLF5WAFxeIODutXgoNNEeEmoLbAOJpmbGfmN0nMKhYBIAxJG95lRT9cNr3V3bMreI7J4jJLjgPILWWxx0Y8S5X4VAXAJ0YS7aqfBEIP25rG49D6d87dpPwEIAiOgpFJ5OlPfMlLot2AU0Yd2apLOEA+NCeQxUsADVFGwBM0THuAIm9HT9jFvHTfkFZWbA1QCXvLx4wlENjAJQVTQPwq5SGG50ECbveB8IyK1C/sDiyAmihQsU/KEQl5vhuAg1EfQAgZGQ8lWxWCqLETdb/BIBRxPZkqTn8AMkbobMSxW914CcHTThU3I9qonoO4Hy7ZLwBT9stvmpBHPr47PYVC7afWLBqx/FbYQD6M7pjtBoReQt1X/vQFnVh0XoUFyWzBID9aMeyqcO6tu07ft76fe9g1ErDGIY9WoQp6kw+EQLU4hW004vojMTN+4k5EeEJtTmDmv3KwKNLJO0RC1pwBgATTaSdFfWM+FWOybznTLzs2HivpfYzPqc1EFlMW+GF4cB6hcNjZJTrubb3g+ISUZZZ4Qpf+xC3GoDvZbSkH3ILzm68pijCoCQbtURsrRNE4gy7GNapHgmIndwPwL8wnUKCiqOP+yEuwEr7+TXx2zxSscNxPzlxZwCwXh6Y1jwFKZ+H039kcJXMSYKS5y3XuOfcyxaYXz2cpFcxRYE8xYZuOHLzXfTPF9dPrO5XPkkP4FxyDm1d4CPNwwX6v1UmZpILsHOoqOcF8LGVh1F4AelO/MHIldzELPoUOEDG3wHAy9nV8yaKm65E1/VfZmujHgYixvlIHn9UJGAXMbfRwR6oj9bosrdkIXn8bm8AYDOZL2ipFDMQtFlL9LoCJPWVXfoDzuicLqD5Ck/IaJtvKtaxnmnJmahI07GHQiBdRG5M9onX3Awl7nElRvbjQOeUJN0F9te0rqBS3znLyHyiyl2GTBjSpV5WYnvr7YuR2XXJpfnPSaInel2gP8vkd6Jp5FpP1WUXXz09PT4HxW5f46M2cNbnngCac8a9DPQ32S6doE3G30tP+35aIupsP8n4O+lqA3dTU7sY4EnG30cnGwBu9fIDwJOMv4vUfvA3/S5ogODldMHrXL8NGgLgZQ4aBuB1LvqNjsDLHEQ0Aq9z0W+1bw5y9slF/4MB","ليلي":"data:image/webp;base64,UklGRt4DAABXRUJQVlA4TNEDAAAvX4ASELVIkiRJkaT//1dfMFWdldHZC8cYWmbG9vKXQAIDAATCzLZt27Zt27Zt27bN27ZtP9vOgdtIiuTq2T1m6P5CP7+GCrEi0vxW+wAqqgarG4CruYhZpDEhv5a8FHFES4QsRQuhiLh/SXSuhMPTFJlIEtdWUp0q8xsoLAsZLzO8Cc2FdJXp2BG/kJqy2x0jC8kvU7jj0kISy6RtkJkvJKTsurnthbiV8d8IWolFGZflaJf9XY5sGd3lCJRRWg4LRhWxDa9eGZgq3BvWS/lX1WhJaC/lYxl0EjJLeVwGkATPUq6W+ZLA9VIOZ4hXMeRl4sValmdY+jfkXmJrLWMzPLc+9CXRspaOCdgQHQx9SMSO+xzXzt+4TKCD6e6Q1YT5EG9bZyf3hugDwvIS24jJIL8dMidvCgkqFWKSqDqgNBE2oi8e9JC/jOa+WyhGidf+OB0ft1pAVAc0R+8QDWisMyiiJ9++UpiEfzsS9aNHS4yrJ0kgVd+dUB6BQ7J+94xXSRIMTyURPUKOnya3X2cXKGfG7VkzdOfCVzDMfMouXth1YE+3iZc+YxIfuvs5xbedJK98dWhGtyqZYqXIU6HfjgegSRLvvuYwLuUgL3vI67czOKSWnxoPeavhiK7xt+7z36nWvgaOIJND+tgcYT1EP8JnELVeYvbml/sIdyzejPn+YYhvpPdUBAMUMO2m8nfsiqvZIg2pP/hFj6aeC141kHOuhhl0d/MBGgDUTHj7Lvp4CvodgTEFsdazIWIB/JAPxgTiPH3n9LsNhoHwwb5GNidvAlaRjr2CeAVjTxK+4xkWuvIfylipa4AYyChwAD65b0mlALLLpjiJXQpJ53712sjCDAiZAoIaIMNyMeFJ3CMy3UEb+ZZcsS5GPUl8ZzWDpjJPkyQ2uwb36S0V8jFJ4gI/vCMvGMq3C5Rk56H4qvj9c0PVT7EFpz8RSB7YN65BjgK1emx/hcYc5RupEmr+BlVwN2W/g1YoVqnFD3pdQcWfJCgCKPmZlMqtEofEu+KHX0kSZH+TrQRNoww5z38R3SXkAJIkGFD7WxJZGDQRJ/kgDWd9AgRMgiGFAUiSVzIqj48V4Ax3BWLpM4QO8M3qpv+xuLqJaPk/BuucYrp9ptADerO/pdf1YfGLIQ98g0T57dlX8xo44jjrkHny+9XP73mKfESEgjLfCARje6EEvw4Ek27+yHl3mfXldZIrQz5ISd6xu0CckJMk1z9JEtiPl4c1/NgHmhe444aQBJQB7z9JPjDpSwxPxLz80c37z6Wubj7+/+i+KYCl61wtznN0GgA="};
 const FRESCA_NOVEL=(()=>{
 // UI-only pilot. The host supplies the existing authorized PDF bytes; this module has no API endpoints.
 async function mountFrescaNovel({
- host, signal, title, getBytes,
+ host, signal, title, readingKey, getBytes,
  pdfModule=siteAsset('fv-pdf.min.mjs'), workerUrl=siteAsset('fv-pdf.worker.min.mjs'),
  onError
 }){
@@ -1507,8 +1536,33 @@ async function mountFrescaNovel({
   try{localStorage.setItem(themeKey,night?'night':'day');}catch{}
  },{signal:s});
  const sheets=[],states=new Map(),wanted=new Set();
+ const markBtn=make('button','fv-novel-mark','احفظ مكاني'),returnBtn=make('button','fv-novel-mark','ارجع للعلامة');
+ markBtn.type=returnBtn.type='button';markBtn.disabled=returnBtn.disabled=true;
+ if(readingKey)tools.append(markBtn,returnBtn);
+ let placeReady=false,placeTimer=0,lastStored='';
+ function loadPlace(key){try{return readingKey?JSON.parse(localStorage.getItem(readingKey+key)||'null'):null}catch(_){return null}}
+ function capturePlace(){
+  const i=visibleIndex(0),rect=sheets[i].getBoundingClientRect(),top=scroll.getBoundingClientRect().top;
+  return [i+1,Math.round(Math.max(0,Math.min(1,(top-rect.top)/Math.max(1,rect.height)))*1000)/1000];
+ }
+ function savePlace(key=''){
+  if(!placeReady||!readingKey||fatalError||!sheets.length||!host.contains(reader))return false;
+  const value=JSON.stringify(capturePlace());if(!key&&value===lastStored)return true;
+  try{localStorage.setItem(readingKey+key,value);if(!key)lastStored=value;return true}catch(_){return false}
+ }
+ function restorePlace(position){
+  if(!Array.isArray(position)||!Number.isInteger(position[0])||!Number.isFinite(position[1]))return;
+  const n=Math.max(0,Math.min(sheets.length-1,position[0]-1));
+  const r=sheets[n].getBoundingClientRect(),f=Math.max(0,Math.min(1,position[1]));
+  scroll.scrollTop+=r.top-scroll.getBoundingClientRect().top+r.height*f;current=n;render(n);queuePosition();
+ }
+ markBtn.addEventListener('click',()=>{if(savePlace(':mark')){returnBtn.disabled=false;status.textContent='اتحفظ مكانك.';markBtn.dataset.saved='true';clearTimeout(markFlash);markFlash=setTimeout(()=>delete markBtn.dataset.saved,900)}else status.textContent='المتصفح مش قادر يحفظ العلامة.'},{signal:s});
+ let markFlash=0;
+ returnBtn.addEventListener('click',()=>{restorePlace(loadPlace(':mark'));savePlace()},{signal:s});
+ window.addEventListener('pagehide',()=>savePlace(),{signal:s});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)savePlace()},{signal:s});
  function cleanup(){
-  if(closed)return;closed=true;ctl.abort();signal?.removeEventListener('abort',cleanup);cancelAnimationFrame(paintFrame);
+  if(closed)return;savePlace();clearTimeout(placeTimer);clearTimeout(markFlash);closed=true;ctl.abort();signal?.removeEventListener('abort',cleanup);cancelAnimationFrame(paintFrame);
   IO?.disconnect();RO?.disconnect();clearPaint();void task?.destroy()?.catch(()=>{});
  }
  signal?.addEventListener('abort',cleanup,{once:true});
@@ -1557,10 +1611,10 @@ async function mountFrescaNovel({
   const sh=sheets[n],st=states.get(n);if(!st||selectedPage(sh)||nearVisible(sh))return;
   states.delete(n);st.canvasJob?.cancel();st.textJob?.cancel();st.canvas.remove();st.layer.remove();delete sh.dataset.state;
  }
- function visibleIndex(){
+ function visibleIndex(offset=null){
   if(!sheets.length)return 0;
-  if(scroll.scrollTop>0&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<3)return sheets.length-1;
-  const a=scroll.getBoundingClientRect();const target=a.top+Math.min(130,a.height*.24);
+  if(offset===null&&scroll.scrollTop>0&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<3)return sheets.length-1;
+  const a=scroll.getBoundingClientRect();const target=a.top+(offset??Math.min(130,a.height*.24));
   let low=0,hi=sheets.length-1;
   while(low<hi){const m=(low+hi)>>1;if(sheets[m].getBoundingClientRect().bottom<target)low=m+1;else hi=m;}
   return low;
@@ -1568,7 +1622,7 @@ async function mountFrescaNovel({
  function markPosition(){
   paintFrame=0;const n=visibleIndex(),changed=current!==n;current=n;
   if(document.activeElement!==number)number.value=String(n+1);
-  reader.dataset.currentPage=String(n+1);
+  reader.dataset.currentPage=String(n+1);if(placeReady&&readingKey){clearTimeout(placeTimer);placeTimer=setTimeout(savePlace,220);}
   for(let v=Math.max(0,n-1);v<=Math.min(sheets.length-1,n+2);v++)render(v);
   for(const v of states.keys())if((Math.abs(v-n)>3&&!wanted.has(v))||states.size>9&&v!==n)evict(v);
   if(changed)status.textContent='صفحة '+(n+1)+' من '+sheets.length;
@@ -1611,7 +1665,7 @@ async function mountFrescaNovel({
   stack.style.setProperty('--paper-ratio',String(firstView.width/firstView.height));
   for(let n=1;n<=doc.numPages;n++){const page=make('section','fv-novel-sheet');page.dataset.page=String(n);page.setAttribute('aria-label','الصفحة '+n);sheets.push(page);stack.append(page);}
   number.max=String(sheets.length);number.disabled=false;total.textContent=' / '+sheets.length;buttons.forEach(b=>b.disabled=false);theme.disabled=sheets.length<2;buttons[0].disabled=true;
-  reader.dataset.totalPages=String(sheets.length);reader.dataset.zoom='1.00';scroll.replaceChildren(stack);size(false);
+  reader.dataset.totalPages=String(sheets.length);reader.dataset.zoom='1.00';scroll.replaceChildren(stack);size(false);if(readingKey){restorePlace(loadPlace(''));placeReady=true;markBtn.disabled=false;returnBtn.disabled=!loadPlace(':mark');}
   if('IntersectionObserver' in window){IO=new IntersectionObserver(entries=>{
    for(const entry of entries){const n=Number(entry.target.dataset.page)-1;if(entry.isIntersecting){wanted.add(n);if(Math.abs(n-visibleIndex())<=3)render(n);}else wanted.delete(n);}
   },{root:scroll,rootMargin:'70% 0px'});for(const sh of sheets)IO.observe(sh);}
@@ -1677,7 +1731,7 @@ async function reader(id,kind,chapter,q){
   if(kind==='novel'&&meta.direct&&meta.length<=16*1048576&&NOVEL_SCOPE(id)){
    area.classList.add('fv-novel-field');
    const before=cleanup;
-   const dispose=await FRESCA_NOVEL.mountFrescaNovel({host:area,signal:ctl.signal,title:meta.title,
+   const dispose=await FRESCA_NOVEL.mountFrescaNovel({host:area,signal:ctl.signal,title:meta.title,readingKey:fvReadingViewer?'fv-novel-place-v1:'+fvReadingViewer+':'+id:'',
     getBytes:async signal=>new Uint8Array(await (await documentBlob(meta,p,signal)).arrayBuffer()),
     onError:e=>{if(!finished&&q===epoch){clean();fail(e)}}});
    if(finished||q!==epoch){dispose?.();return}
@@ -1812,6 +1866,10 @@ function canonicalize(view,source=new URL(location.href)){
  if(location.pathname+location.search+location.hash!==target)history.replaceState(history.state,'',target);
 }
 function fromLocation(v){go(requestedView(v),false)}
+const fvImageActions='.workhero img,.cover-face,.manga-page-slot img,.fv-novel-sheet canvas';
+for(const event of ['contextmenu','dragstart'])document.addEventListener(event,e=>{
+ if(e.target instanceof Element&&e.target.closest(fvImageActions))e.preventDefault();
+});
 startPages();
 window.addEventListener('popstate',()=>{
  const source=new URL(location.href),next=routeFromUrl(source);
