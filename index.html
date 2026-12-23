@@ -402,7 +402,50 @@ html{background-color:#09121f}
 .manga-page-stack{width:min(100%,950px);margin-inline:auto;display:grid;gap:12px;min-width:0}
 .manga-page-slot{background:#161f2c;overflow:hidden;width:100%}
 .manga-page-slot canvas{display:block;width:100%;height:auto}
-</style></head><body><a class="skip" href="#content">تخطّي إلى المحتوى</a>
+</style><style id="fv-novel-ui-css">.fv-novel{--reader-ink:#e9f0f7;--reader-soft:#a7b8c9;--reader-line:#26374a;display:flex;flex-direction:column;min-inline-size:0;block-size:100%;background:#09121f;color:var(--reader-ink);direction:rtl;font-family:system-ui,sans-serif}
+.fv-novel-header{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center;justify-content:space-between;background:#0d1826;border-block-end:1px solid var(--reader-line);padding:.55rem clamp(.7rem,3vw,1.4rem);min-block-size:2.9rem}
+.fv-novel-title{margin:0;font-size:clamp(.95rem,2.3vw,1.17rem);line-height:1.3;min-inline-size:0;overflow-wrap:anywhere;color:#eff6ff}
+.fv-novel-tools{display:flex;align-items:center;justify-content:flex-end;gap:.3rem;white-space:nowrap;margin-inline-start:auto}
+.fv-novel-tools button,.fv-novel-page-number input{min-block-size:2.65rem;border:1px solid var(--reader-line);border-radius:.45rem;background:#111f2f;color:var(--reader-ink);font:inherit}
+.fv-novel-tools button{cursor:pointer;padding-inline:.72rem;touch-action:manipulation;min-inline-size:2.65rem}
+.fv-novel-tools :is(button,input):focus-visible,.fv-novel-scroll:focus-visible{outline:2px solid #8fc4ff;outline-offset:-2px}
+.fv-novel-tools button:disabled{opacity:.55;cursor:not-allowed}
+.fv-novel-page-number{display:flex;align-items:center;gap:.3rem;margin-inline-end:.35rem;color:var(--reader-soft);direction:ltr}
+.fv-novel-page-number input{box-sizing:border-box;width:3.25rem;padding-inline:.22rem;text-align:center;appearance:textfield}
+.fv-novel-page-number input::-webkit-inner-spin-button,.fv-novel-page-number input::-webkit-outer-spin-button{appearance:none;margin:0}
+.fv-novel-scroll{min-block-size:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain;direction:ltr;overflow-anchor:none}
+.fv-novel-stack{width:max(100%,var(--page-width));box-sizing:border-box;padding:clamp(8px,2vw,22px) 0;display:grid;justify-items:center;gap:clamp(8px,1.7vw,16px)}
+.fv-novel-sheet{width:var(--page-width);aspect-ratio:var(--paper-ratio);position:relative;background:#fff;color:#26374a;overflow:hidden;box-shadow:0 2px 10px #02091455}
+.fv-novel-sheet canvas{position:absolute;inset:0;width:100%;height:100%;vertical-align:top;pointer-events:none}
+.fv-novel-sheet[data-state="error"]::after{content:'تعذّر عرض الصفحة';position:absolute;inset:1rem;text-align:center;direction:rtl}
+.fv-novel-sheet .textLayer{position:absolute;inset:0;overflow:clip;line-height:1;text-align:initial;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;z-index:1;--text-scale-factor:calc(var(--total-scale-factor)*var(--min-font-size));--min-font-size-inv:calc(1/var(--min-font-size));user-select:text}
+.fv-novel-sheet .textLayer :is(span,br){position:absolute;color:transparent;white-space:pre;cursor:text;transform-origin:0 0}
+.fv-novel-sheet .textLayer > :not(.markedContent),.fv-novel-sheet .textLayer .markedContent span:not(.markedContent){z-index:1;--font-height:0;--scale-x:1;--rotate:0deg;font-size:calc(var(--text-scale-factor) * var(--font-height));transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}
+.fv-novel-sheet .textLayer .markedContent{display:contents}
+.fv-novel-sheet .textLayer ::selection{background:#668fe88c;color:transparent}
+.fv-novel-sr{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.fv-novel-loading{display:grid;place-items:center;min-block-size:9rem;color:var(--reader-soft);direction:rtl;padding:1rem;text-align:center}
+@media(max-width:390px){.fv-novel-header{gap:.35rem;padding:.35rem .48rem}.fv-novel-title{font-size:.96rem}.fv-novel-tools{gap:.22rem}.fv-novel-tools button{padding-inline:.45rem}.fv-novel-page-number{margin-inline-end:.15rem}.fv-novel-page-number input{width:2.65rem}}
+
+/* Invert only the painted interior, not the cover, text layer, or underlying PDF. */
+.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]){background:#121212;color:#e3e7eb}
+.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]) canvas{filter:grayscale(1) invert(1) contrast(.88)}
+.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]) .textLayer ::selection{background:#75aaff80;color:transparent}
+.fv-novel-theme[aria-pressed="true"]{border-color:#8fc4ff;background:#192b40}
+.fv-novel-theme{min-inline-size:3.2rem}
+@media(max-width:349px){.fv-novel-tools{flex-wrap:wrap}}
+
+.document-inline .document-field.fv-novel-field{background:#09121f}
+.document-mast:has(+.fv-novel-field){display:none}
+.fv-novel-header .back{min-block-size:2.4rem;border-color:transparent;padding-inline:.6rem}
+.fv-novel-header .fv-novel-title{margin-inline-end:auto}.fv-novel-header .fv-novel-title .brand-type-art{width:auto;max-width:min(190px,45vw);max-height:1.8em;object-fit:contain}
+@media(max-width:510px){.fv-novel-header .back{order:0;min-block-size:2rem;padding-inline:.2rem}.fv-novel-tools{margin-inline-start:auto}}
+.fv-novel-scroll:not(:focus-visible){outline:0}
+.fv-novel-tools img.fv-tool-glyph{display:block;height:1.12rem;width:auto;max-width:5rem;object-fit:contain}
+.document-field.fv-novel-field{height:calc(100dvh - 72px)}
+
+</style>
+</head><body><a class="skip" href="#content">تخطّي إلى المحتوى</a>
 <header><button class="brand" id="homeBtn" aria-label="الصفحة الرئيسية"></button><button id="menuBtn" class="hamb" aria-label="القائمة" aria-expanded="false" hidden><i></i><i></i><i></i></button></header>
 <nav id="nav" hidden aria-label="القائمة"><button data-route="library">المكتبة</button><button data-route="about">من نحن</button><button data-route="admin" hidden>الإدارة</button><button id="logout">تسجيل الخروج</button><button type="button" id="appRefresh" class="portal-refresh"><svg class="gate-refresh-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path class="outer" d="M6 21C3 15 7 7 13 5l2-2 2 2c4 0 8 2 10 5M27 17c0 6-6 12-12 11l-2 1-2-2C8 26 7 25 6 24"/><path class="inner" d="M22 9c-3-2-7-2-10 1-4 3-4 9 0 12s11 1 12-4m-6 0h7v6" stroke-linecap="round" stroke-linejoin="round"/><circle class="pulse" cx="16" cy="15.5" r="1.7"/></svg><span>تحديث التطبيق</span></button></nav>
 <main id="content" tabindex="-1"></main><div id="announce" class="sr" role="status" aria-live="polite"></div>
@@ -1420,6 +1463,166 @@ async function mountPacked({area,meta,ctl,fetchPart,onCleanup,active,onError}){
 }
 
 return {mountPacked};})();
+const FV_NOVEL_GLYPHS={"عرض الشاشة":"data:image/webp;base64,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","ليلي":"data:image/webp;base64,UklGRowDAABXRUJQVlA4TH8DAAAvdMAPEKemoG0bKfzRHoXuyQ7CpM89gaQtnD/ZpA2dS+0b0BvYgQFghnaoAn5CZi8Dpt0SkcVargko6H4zKANXnp8fs2eeIjVQVcJU9BkA2bZtG5J0yrZt27btatu2bdu2bdtO7D+KiBt1I262niL6PwH0X6T9Ii4ZpaKa+YKH24O1gsowclmPy2Jyug0ejcAPWyHNB5ebAOKFdILPDQCtQtrL5yKAmULazOc0gH1CWsHnMIDHQprPZw+ALUKaymcr8MpTSGP4rAHOkZCH8FkqrA4+84RVy2e6sIr5jBdWBp+RwEkxxfMZAhwQUwifLmCnmLz4NAMbxWTHpwpYISb6yaUEmCKot6oGN7DkAH2CeqhqVT9LClAmJIfKN6pODWaJA+KF41Ewctunl3dVvRrBEgqzqxCcyqtrm3uGTZi/8dRjSOv34xWbO+aw+OEOCXHuT6jcRutgsGGKx1UWV2wSw0OwP1rmS3OAKqY8YCqDLUYIIRPKP+8uaQ8nIuoDPhYpOaYtArAqUoEM2UzVjnqZzAC8LCRpKgDcW7Vz14Itx+4Y8QTSG2vnLx83deGWj05Mk54NttWHb/eGp0q4byuxeQP2UTLKG4l9K+72OulBGjN422sZZEtoKZvZ5wxbhQqnC8C7eVH6ICKrhOG73wPxMiFfmc5T8heWN7YqKPAZAPORfh99SMO2vrCWocZfSic7HImqvyj9GEWqU79Bajw6JFQHvnULrwGLSTFl2wsY7u+YGEOynhPOPP5uvLp+qA8NYIuM9P7KtkDtBJeN2/4AsrlK2p6qJH22b1ptpC0Pu7D8zomrz34E4zMrfVitM7PIGu4dWja+vyY7OtDbxc7K3tU7ICajvH34rM1nnpig1rQ7m/QaNumeCg1fGR9Gus6afUtzn/eNiKSBdZNx1QQRRQ/beF8zz3eNy7OjgW56k0pEU28HakTqWzXj2Gc+hhtbJ9aEEM9GAz6k00TgTpB2pNbBuR0TVx65+8HA8uPJlcMbZ/QXR9oR71oDgA/LAOBugKZY7dwDoxLiIoK8nUm7EwHAfEnyMV4n+pwHmAfZ7wU+ZZElXWAeRORw8EsuWdZsIiLHFPqt9j8eS0RJRzwtit8NvIilxLe45GlBfK8DeNH4BsAlT8sxGtLPkHZbDqs1AI74ngYwjyyo9XoccyLXs1hIFtV6rBMRuY2i/x0BAA==","نهاري":"data:image/webp;base64,UklGRoQDAABXRUJQVlA4THgDAAAvVQAOEC+moG0byfzRHoV91UGY9Lk3kLZt6G13s2nbkDlE7Rm4N+AEApAIEEF4IAiuXrmSLUPQQgwBAnwy3VNgAi9gtBd547AZaGnuYQeRmfOgXwmAbNu2DUk6EZll27Zt22zbtm3btm27E/vHOiIuMrL1FtF/B24jKZJr9hhqed9A/wWJqXFLytFFbmkEbinhi1tSz8AtRUFasdUU/tLa7TtMGapTUosdMGd8llNrA4DNZnghp+irZo4Zbks+KfsKLCAzXNQ+IjcWkilOSv9QIpljH9zzSLGDR2mMcg9refLwc0OqO1jCMx+AfYbFJQKvhcmYxXMXAHAqyBWtR7BexkSOdOizwRWtbwLFEoY4Zt79ph+18q3LAdzwFNfNcTUnYPCBZo98600AMFVcM1viQ4XIo/8J8Eq+dbnmWxxbRT1DNdtE/bEmeDscKre1QNYBwBDbmUdeRvls53MNBSZ847YWEfIS+B7KlAWMGqUxRT9SjBX28luLpBU4QEzrgZd+BrFMI4wGccu5rcVyBDuZvL8CmGIQBiw2Ol5gkHKviddaUDY2sWtsBvDOsKeqDmwwCDc8t475csvCbS2Yw2PYIj8wz4IvcFfV61tKv/h03waahFtz2lfszOAUGQWA6YrOCWC3j37LKCL/hlXvAGyUa602Tpq/ZvepN8BTlcNyGQDur581VaFlAD7tW75nxfTPe287oIvj4bH1i+dt3y3Yeg2MmUu8FMIQC9VBPMKtPzAInAA2Mni/5rGdchoIt4bRWeKL+KjjVInGcBxIoYTVNo6zJOTdmjJVQNCr2Zo7RKRsY/iwoVTXKvkkAPHW31/d2junwYuEMnyAmg6+v11J2ug989756dwhbPVmbEar8Ba2B7rWrozX48kiZZ79yGV0sJ5uIxMyEQViJ4AvI4yl3DRogrTvtxURnQDuzC6M8QrLqJt2qcP1Im9jLInwvAlmEiX4qpoA/nQVX4LEapYzXSBxfqc2qkQxD8bxOj8HlokWXclgL5F4fALYpEbfA8azJGxwAG9CRSnzHHrfukiYzzEA2HEHYIzInt12AJDZrjJXPbTZH61IInHhjzXXv2jWEGWvP3LXCV2uSF6/qbJXd/FPgUuhZV+B7RYir8btXw2LNY3MTdLzS6FEVd93WUkX/879NgB9ZHaSdVtDjpW5OgZObaH/5BA="};
+const FRESCA_NOVEL=(()=>{
+// UI-only pilot. The host supplies the existing authorized PDF bytes; this module has no API endpoints.
+async function mountFrescaNovel({
+ host, signal, title, getBytes,
+ pdfModule=siteAsset('fv-pdf.min.mjs'), workerUrl=siteAsset('fv-pdf.worker.min.mjs'),
+ onError
+}){
+ if(!host||typeof getBytes!=='function'||signal?.aborted)return ()=>{};
+ const make=(tag,className,text)=>{const e=document.createElement(tag);if(className)e.className=className;if(text)e.textContent=text;return e};
+ const ctl=new AbortController(),s=ctl.signal;
+ const reader=make('section','fv-novel'), head=make('div','fv-novel-header'), header=make('h1','fv-novel-title',title);
+ const tools=make('div','fv-novel-tools'), label=make('label','fv-novel-page-number'), number=make('input');
+ const total=make('span',null,' / …'),scroll=make('div','fv-novel-scroll'),stack=make('div','fv-novel-stack');
+ const status=make('p','fv-novel-sr'),pending=make('div','fv-novel-loading','جاري فتح الرواية…');
+ status.setAttribute('role','status');status.setAttribute('aria-live','polite');pending.setAttribute('role','status');
+ reader.dataset.reader='pdfjs-novel';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','صفحات الرواية القابلة للتكبير والتحديد');
+ number.type='number';number.min='1';number.step='1';number.value='1';number.inputMode='numeric';number.disabled=true;number.setAttribute('aria-label','رقم الصفحة');
+ label.append(number,total);tools.append(label);head.append(header,tools);scroll.append(pending);reader.append(head,scroll,status);host.replaceChildren(reader);
+ const buttons=[['−','تصغير الصفحة',()=>setZoom(zoom/1.22)],['عرض الشاشة','عرض الشاشة',()=>setZoom(1)],['+','تكبير الصفحة',()=>setZoom(zoom*1.22)]].map(([txt,h,fn])=>{
+  const b=make('button',null,txt);b.type='button';b.title=h;b.setAttribute('aria-label',h);b.disabled=true;
+  b.addEventListener('click',fn,{signal:s});tools.append(b);return b;
+ });
+ let task,doc,IO,RO,paintFrame=0,generation=0,zoom=1,base=0,firstView,lib,fatalError=null,closed=false,current=0,previousRenderWidth=0;
+ const theme=make('button','fv-novel-theme');theme.type='button';theme.disabled=true;
+ theme.setAttribute('aria-label','الوضع الليلي');
+ const themeKey='fresca-novel-paper-v1';
+ let night=false;
+ try{night=localStorage.getItem(themeKey)==='night';}catch{}
+ function paperTheme(){
+  reader.dataset.paperTheme=night?'night':'day';
+  theme.textContent=night?'نهاري':'ليلي';
+  theme.setAttribute('aria-pressed',String(night));
+ }
+ paperTheme();tools.append(theme);
+ theme.addEventListener('mousedown',e=>{
+  const selection=window.getSelection();
+  if(selection&&!selection.isCollapsed&&stack.contains(selection.anchorNode))e.preventDefault();
+ },{signal:s});
+ theme.addEventListener('click',()=>{
+  night=!night;paperTheme();
+  try{localStorage.setItem(themeKey,night?'night':'day');}catch{}
+ },{signal:s});
+ const sheets=[],states=new Map(),wanted=new Set();
+ function cleanup(){
+  if(closed)return;closed=true;ctl.abort();signal?.removeEventListener('abort',cleanup);cancelAnimationFrame(paintFrame);
+  IO?.disconnect();RO?.disconnect();clearPaint();void task?.destroy()?.catch(()=>{});
+ }
+ signal?.addEventListener('abort',cleanup,{once:true});
+ const open=()=>!s.aborted&&host.contains(reader);
+ function fault(e){
+  if(s.aborted)return;fatalError=e;pending.textContent='تعذّر فتح الرواية في القارئ. جرّب الرجوع وفتحها مرة تانية.';
+  scroll.replaceChildren(pending);reader.dataset.readerError=String(e?.name||'Error');onError?.(e);
+ }
+ function clearPaint(){
+  for(const st of states.values()){st.canvasJob?.cancel();st.textJob?.cancel();st.canvas.remove();st.layer.remove();}
+  states.clear();
+  for(const sh of sheets)delete sh.dataset.state;
+ }
+ function fit(){return Math.max(170,Math.min(778,scroll.clientWidth-24));}
+ function selectedPage(sh){const sel=window.getSelection();return !!sel&&!sel.isCollapsed&&sel.rangeCount&&sel.getRangeAt(0).intersectsNode(sh);}
+ function nearVisible(sh){const a=scroll.getBoundingClientRect(),b=sh.getBoundingClientRect();return b.bottom>a.top-a.height*.7&&b.top<a.bottom+a.height*.7;}
+ function render(n){
+  if(!open()||!doc||states.has(n))return;
+  const sh=sheets[n],seq=generation,cv=make('canvas'),layer=make('div','textLayer');
+  cv.setAttribute('aria-hidden','true');
+  const st={canvas:cv,layer,state:'pending',canvasJob:null,textJob:null};states.set(n,st);
+  sh.dataset.state='pending';
+  (async()=>{
+   const page=await doc.getPage(n+1);if(seq!==generation||!open()||states.get(n)!==st)return;
+   const raw=page.getViewport({scale:1});const view=page.getViewport({scale:sh.clientWidth/raw.width});
+   sh.style.setProperty('--paper-ratio',String(raw.width/raw.height));
+   layer.style.setProperty('--total-scale-factor',String(view.scale));layer.style.setProperty('--scale-round-x','1px');layer.style.setProperty('--scale-round-y','1px');
+   const dpr=Math.max(1,Math.min(devicePixelRatio||1,2,Math.sqrt(6e6/(view.width*view.height))));
+   cv.width=Math.ceil(view.width*dpr);cv.height=Math.ceil(view.height*dpr);
+   const ctx=cv.getContext('2d',{alpha:false});if(!ctx)throw Error('canvas unavailable');
+   st.canvasJob=page.render({canvas:cv,canvasContext:ctx,viewport:view,transform:dpr===1?null:[dpr,0,0,dpr,0,0],background:'#fff'});
+   await st.canvasJob.promise;
+   if(seq!==generation||!open()||states.get(n)!==st)return;
+   sh.replaceChildren(cv,layer);sh.dataset.state='visible';st.state='visible';
+   reader.dataset.firstPageReady='true';
+   st.textJob=new lib.TextLayer({textContentSource:page.streamTextContent({includeMarkedContent:true}),container:layer,viewport:view});
+   try{await st.textJob.render();if(open()&&seq===generation&&states.get(n)===st)sh.dataset.state='ready';}
+   catch(e){if(open()&&seq===generation&&states.get(n)===st){sh.dataset.state='canvas-only';status.textContent='الصفحة ظاهرة، لكن تحديد النص فيها غير متاح.';}}
+  })().catch(e=>{
+   if(open()&&seq===generation&&states.get(n)===st&&e?.name!=='RenderingCancelledException'){
+    sh.dataset.state='error';sh.setAttribute('aria-label','تعذّر عرض الصفحة '+(n+1));
+   }
+  });
+ }
+ function evict(n){
+  const sh=sheets[n],st=states.get(n);if(!st||selectedPage(sh)||nearVisible(sh))return;
+  states.delete(n);st.canvasJob?.cancel();st.textJob?.cancel();st.canvas.remove();st.layer.remove();delete sh.dataset.state;
+ }
+ function visibleIndex(){
+  if(!sheets.length)return 0;
+  if(scroll.scrollTop>0&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<3)return sheets.length-1;
+  const a=scroll.getBoundingClientRect();const target=a.top+Math.min(130,a.height*.24);
+  let low=0,hi=sheets.length-1;
+  while(low<hi){const m=(low+hi)>>1;if(sheets[m].getBoundingClientRect().bottom<target)low=m+1;else hi=m;}
+  return low;
+ }
+ function markPosition(){
+  paintFrame=0;const n=visibleIndex(),changed=current!==n;current=n;
+  if(document.activeElement!==number)number.value=String(n+1);
+  reader.dataset.currentPage=String(n+1);
+  for(let v=Math.max(0,n-1);v<=Math.min(sheets.length-1,n+2);v++)render(v);
+  for(const v of states.keys())if((Math.abs(v-n)>3&&!wanted.has(v))||states.size>9&&v!==n)evict(v);
+  if(changed)status.textContent='صفحة '+(n+1)+' من '+sheets.length;
+ }
+ function queuePosition(){if(!paintFrame)paintFrame=requestAnimationFrame(markPosition);}
+ function size(restore=true){
+  if(!firstView)return;
+  const old=sheets[current]?.getBoundingClientRect();const top=scroll.getBoundingClientRect().top;
+  const fraction=old?Math.max(0,Math.min(1,(top-old.top)/Math.max(1,old.height))):0;
+  base=fit();const width=Math.round(base*zoom);
+  if(previousRenderWidth===width)return;
+  previousRenderWidth=width;generation++;clearPaint();
+  stack.style.setProperty('--page-width',width+'px');
+  if(restore&&old){const now=sheets[current].getBoundingClientRect();scroll.scrollTop+=now.top-top+now.height*fraction;}
+  if(width>scroll.clientWidth&&scroll.scrollLeft===0)scroll.scrollLeft=Math.floor((width-scroll.clientWidth)/2);
+  render(current);queuePosition();
+ }
+ function setZoom(v){
+  if(!doc||fatalError)return;
+  zoom=Math.max(1,Math.min(2.5,v));reader.dataset.zoom=String(zoom.toFixed(2));buttons[0].disabled=zoom<=1;buttons[2].disabled=zoom>=2.5;
+  buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size();
+  status.textContent='تكبير '+Math.round(zoom*100)+'٪';
+ }
+ function jump(){
+  if(!doc)return;const n=Math.max(1,Math.min(sheets.length,Math.trunc(Number(number.value)||current+1)));
+  scroll.scrollTop+=sheets[n-1].getBoundingClientRect().top-scroll.getBoundingClientRect().top;
+  current=n-1;number.value=String(n);render(n-1);queuePosition();
+ }
+ number.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();jump();scroll.focus({preventScroll:true});}},{signal:s});
+ number.addEventListener('change',jump,{signal:s});scroll.addEventListener('scroll',queuePosition,{passive:true,signal:s});
+ scroll.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.target!==scroll)return;if(e.key==='+'||e.key==='='){e.preventDefault();setZoom(zoom*1.22);}else if(e.key==='-'){e.preventDefault();setZoom(zoom/1.22);}else if(e.key==='0'){e.preventDefault();setZoom(1);}},{signal:s});
+ try{
+  const [module,src]=await Promise.all([import(pdfModule),getBytes(s)]);if(!open())return cleanup;
+  lib=module;lib.GlobalWorkerOptions.workerSrc=String(workerUrl);
+  const data=src instanceof Uint8Array?src:new Uint8Array(src);
+  if(data.byteLength<5||!data.subarray(0,5).every((b,i)=>b===[37,80,68,70,45][i]))throw Error('invalid PDF bytes');
+  task=lib.getDocument({data,isEvalSupported:false,enableXfa:false,disableAutoFetch:true,useSystemFonts:true});
+  doc=await task.promise;if(!open())return cleanup;
+  const p=await doc.getPage(1);if(!open())return cleanup;firstView=p.getViewport({scale:1});
+  stack.style.setProperty('--paper-ratio',String(firstView.width/firstView.height));
+  for(let n=1;n<=doc.numPages;n++){const page=make('section','fv-novel-sheet');page.dataset.page=String(n);page.setAttribute('aria-label','الصفحة '+n);sheets.push(page);stack.append(page);}
+  number.max=String(sheets.length);number.disabled=false;total.textContent=' / '+sheets.length;buttons.forEach(b=>b.disabled=false);theme.disabled=sheets.length<2;buttons[0].disabled=true;
+  reader.dataset.totalPages=String(sheets.length);reader.dataset.zoom='1.00';scroll.replaceChildren(stack);size(false);
+  if('IntersectionObserver' in window){IO=new IntersectionObserver(entries=>{
+   for(const entry of entries){const n=Number(entry.target.dataset.page)-1;if(entry.isIntersecting){wanted.add(n);if(Math.abs(n-visibleIndex())<=3)render(n);}else wanted.delete(n);}
+  },{root:scroll,rootMargin:'70% 0px'});for(const sh of sheets)IO.observe(sh);}
+  if('ResizeObserver' in window){RO=new ResizeObserver(()=>{if(open())size();});RO.observe(scroll);}
+  status.textContent='جاهز. '+sheets.length+' صفحة.';
+ }catch(e){fault(e);}
+ return cleanup;
+}
+
+return {mountFrescaNovel};})();
+const NOVEL_SCOPE=id=>['master','hunter','ghoul','mahwoos'].includes(id);
 async function reader(id,kind,chapter,q){
  const p={id,kind,...(kind==='manga'?{chapter:Number(chapter)}:{})};
  const stage=shell('document-inline');
@@ -1467,6 +1670,25 @@ async function reader(id,kind,chapter,q){
     const data=await rpc('pdfPart',{...p,rev:meta.rev,begin,end},signal);return bytes(data.base64);
    }});
    if(!finished)timer=setInterval(async()=>{try{
+    const d=await rpc('readerCheck',p);if(!finished&&d.rev!==meta.rev){privateDocMemo.delete(JSON.stringify(p));go(route,false)}
+   }catch(e){if(!finished){clean();fail(e)}}},12000);
+   return;
+  }
+  if(kind==='novel'&&meta.direct&&meta.length<=16*1048576&&NOVEL_SCOPE(id)){
+   area.classList.add('fv-novel-field');
+   const before=cleanup;
+   const dispose=await FRESCA_NOVEL.mountFrescaNovel({host:area,signal:ctl.signal,title:meta.title,
+    getBytes:async signal=>new Uint8Array(await (await documentBlob(meta,p,signal)).arrayBuffer()),
+    onError:e=>{if(!finished&&q===epoch){clean();fail(e)}}});
+   if(finished||q!==epoch){dispose?.();return}
+   cleanup=()=>{dispose?.();before()};
+   const bar=area.querySelector('.fv-novel-header');if(bar){bar.prepend(back);const current=bar.querySelector('.fv-novel-title');if(current){const branded=display(meta.title,'work-'+id,id,'h1');branded.classList.add('fv-novel-title');current.replaceWith(branded)}
+     const labels=bar.querySelector('.fv-novel-tools');
+     const renderLabels=()=>labels?.querySelectorAll('button').forEach(btn=>{const text=btn.textContent.trim();const src=FV_NOVEL_GLYPHS[text];if(!src)return;const g=n('img','fv-tool-glyph');g.alt='';g.src=src;g.setAttribute('aria-hidden','true');btn.replaceChildren(g)});
+     renderLabels();
+     labels?.addEventListener('click',()=>queueMicrotask(renderLabels),{signal:ctl.signal});
+    }
+   timer=setInterval(async()=>{try{
     const d=await rpc('readerCheck',p);if(!finished&&d.rev!==meta.rev){privateDocMemo.delete(JSON.stringify(p));go(route,false)}
    }catch(e){if(!finished){clean();fail(e)}}},12000);
    return;
