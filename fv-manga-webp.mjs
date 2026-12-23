@@ -8,6 +8,7 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
  const canvases = new Map();
  const waiting = [];
  const webp=individual?.format==='image/webp';
+ const held=new Map();
  const inView = new Set();
  let task,rendering=false,observer,resize,resizeTimer,stopped=false;
  const fatal=err=>{ if(stopped||signal.aborted)return; stop();onFatal(err); };
@@ -15,6 +16,14 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
   if(stopped)return;
   stopped=true;clearTimeout(resizeTimer);observer?.disconnect();resize?.disconnect();
   for(const x of tasks.values())x.cancel();
+  for(const item of held.values())if(item.url)URL.revokeObjectURL(item.url);
+  held.clear();waiting.length=0;
+  for(const node of canvases.values()){
+   if(node instanceof HTMLImageElement)node.removeAttribute('src');
+   else{node.width=0;node.height=0;}
+   node.remove();
+  }
+  canvases.clear();inView.clear();
   for(const pending of opening)Promise.resolve(pending.destroy()).catch(()=>{});
   Promise.resolve(task?.destroy()).catch(()=>{});
  }
@@ -41,12 +50,16 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
  }
  const baseOptions={isEvalSupported:false,enableXfa:false,useSystemFonts:true,disableFontFace:false};
  let doc, first, count, v;
- const held=new Map();
  let front=0,warming=false,firstReceived=webp;
  function stored(i){
   if(!held.has(i)){
-   const entry={ready:false,promise:null};
-   entry.promise=individual.read(i,signal).then(v=>{entry.ready=true;return v;}).catch(e=>{held.delete(i);throw e;});
+   const entry={ready:false,promise:null,url:null};
+   entry.promise=individual.read(i,signal).then(v=>{
+    if(stopped||signal.aborted)throw new DOMException('Aborted','AbortError');
+    entry.ready=true;
+    if(webp){entry.url=URL.createObjectURL(new Blob([v],{type:'image/webp'}));return entry.url;}
+    return v;
+   }).catch(e=>{held.delete(i);throw e;});
    entry.promise.catch(()=>{});held.set(i,entry);
   }
   return held.get(i).promise;
@@ -55,7 +68,7 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
   if(!individual||stopped)return;
   front=from;
   if(!firstReceived)return;
-  for(const i of held.keys())if(i<from-2||i>from+5){if(held.get(i)?.ready)held.delete(i);}
+  if(!webp)for(const i of held.keys())if(i<from-2||i>from+5){if(held.get(i)?.ready)held.delete(i);}
   if(warming)return;
   warming=true;
   try{
@@ -109,17 +122,14 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
     let one;
     try{
     if(webp){
-     const data=await stored(i);if(stopped)break;
-     const url=URL.createObjectURL(new Blob([data],{type:'image/webp'}));
+     const url=await stored(i);if(stopped)break;
      const img=document.createElement('img');
      img.setAttribute('aria-hidden','true');img.alt='';img.draggable=false;
      img.style.cssText='display:block;width:100%;height:auto';
-     try{
-      img.src=url;await img.decode();if(stopped)break;
-      const expected=individual.sizes[i-1];
-      if(img.naturalWidth*expected[1]!==img.naturalHeight*expected[0])throw Error('INVALID');
-      slot.replaceChildren(img);slot.dataset.rendered='true';canvases.set(i,img);
-     }finally{URL.revokeObjectURL(url);}
+     img.src=url;await img.decode();if(stopped)break;
+     const expected=individual.sizes[i-1];
+     if(img.naturalWidth!==expected[0]||img.naturalHeight!==expected[1])throw Error('INVALID');
+     slot.replaceChildren(img);slot.dataset.rendered='true';canvases.set(i,img);
     }else{
     let page;
     if(individual){
@@ -142,7 +152,7 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
     if(stopped)break;
     slot.replaceChildren(c);slot.dataset.rendered='true';canvases.set(i,c);
     }
-    for(const j of canvases.keys())if(!inView.has(j)&&Math.abs(j-i)>2)evict(j);
+    for(const j of canvases.keys())if(!inView.has(j)&&Math.abs(j-i)>(webp?4:2))evict(j);
     while(canvases.size>8){
      const oldest=[...canvases.keys()].find(j=>!inView.has(j));
      if(oldest===undefined)break;evict(oldest);
@@ -156,7 +166,7 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
   for(const r of records){
    const i=Number(r.target.dataset.page);
    if(r.isIntersecting){inView.add(i);schedule(i);void warm(i);}
-   else{inView.delete(i);const k=waiting.indexOf(i);if(k>=0)waiting.splice(k,1);if(canvases.size>5)evict(i);}
+   else{inView.delete(i);const k=waiting.indexOf(i);if(k>=0)waiting.splice(k,1);if(!webp&&canvases.size>5)evict(i);}
   }
  },{root:area,rootMargin:'35% 0px',threshold:0});
  for(const slot of pages)observer.observe(slot);
