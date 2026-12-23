@@ -373,7 +373,7 @@ html{background-color:#09121f}
 
 </style>
 
-<title>FReScAVeRsE · تجربة سرعة الفصل التاني</title>
+<title>FReScAVeRsE</title>
 <link rel="manifest" href="/FReScAVeRsE/frescaverse.webmanifest">
 <link rel="icon" href="/FReScAVeRsE/app-192.png">
 <link rel="apple-touch-icon" href="/FReScAVeRsE/app-192.png">
@@ -434,14 +434,11 @@ function shell(cl='shell'){const x=n('section',cl);content.replaceChildren(x);re
 const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm80syF0Hq_U0qYi5tesFszrlVxrkD_kcFdA1aLv8UihStZ/exec',PAGES_OWNER='https://script.google.com/macros/s/AKfycbxeVqKg04p7ijF-FJha68vqVx37640Sw5D_mCAYJnJv3e-U1a7ICaHGydrJcaOo5liy/exec',AUTH_KEY_NAME='fv-pages-session-v1-inline-pilot',OWNER_FLOW='fv-pages-owner-flow-v1';
 const base64web=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const newNonce=()=>base64web(crypto.getRandomValues(new Uint8Array(32)));
-const FV_SPEED_API='https://script.google.com/macros/s/AKfycbwc6e0XpFkUvX9M1g5E0hJR8tnILstlkWNQWEb7U3o28YixT0b0Q-np_GWabm3VzsGS/exec';
-const AB_FORMAT=new URL(location.href).searchParams.get('format')==='webp'?'webp':'pdf';
-let abOpen=null;
 async function rpc(method,payload={},signal){
- const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:['pdfPart','pilotPage','pageMedia','chapterFastOpen','chapterFastPart','chapterCompareOpen','chapterComparePart'].includes(method)?42000:17000);
+ const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:['pdfPart','pilotPage','pageMedia','packedChapterOpen','packedChapterPart'].includes(method)?42000:17000);
  if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
  try{
-   const result=await fetch((method.startsWith('chapterFast')||method.startsWith('chapterCompare'))?FV_SPEED_API:PAGES_API,{method:'POST',body:new URLSearchParams({action:'pages-rpc',body:JSON.stringify({method,payload,token:session})}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
+   const result=await fetch(method.startsWith('packedChapter')?'https://script.google.com/macros/s/AKfycbwc6e0XpFkUvX9M1g5E0hJR8tnILstlkWNQWEb7U3o28YixT0b0Q-np_GWabm3VzsGS/exec':PAGES_API,{method:'POST',body:new URLSearchParams({action:'pages-rpc',body:JSON.stringify({method,payload,token:session})}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
    if(!result.ok)throw Error('UNAVAILABLE');const response=await result.json();
    if(!response?.ok)throw Error(response?.error||'UNAVAILABLE');return response.result;
  }catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('UNAVAILABLE');throw e}finally{clearTimeout(max);signal?.removeEventListener('abort',cancel)}
@@ -512,6 +509,7 @@ function authenticateGooglePopup(flow){
   timer=setTimeout(()=>finish(null,Error('LOGIN')),30000);
  });
 }
+let fvColdPacked=null;
 async function startPages(){
  const source=new URL(location.href);const ticket=source.searchParams.get('fvowner'),state=source.searchParams.get('fvstate');
  pending=routeFromUrl(source);
@@ -530,11 +528,11 @@ async function startPages(){
    if(record&&!(record.until>Date.now()))reset();
    if(record?.until>Date.now()&&/^[A-Za-z0-9_-]{43}$/.test(record.token)){
      session=record.token;
-     if(pending==='work/master/manga/2'){
-       const timing=performance.now();
-       const data=await rpc('chapterCompareOpen',{kind:'manga',id:'master',chapter:2,format:AB_FORMAT});
-       abOpen={data,timing};
-       finishLogin({token:record.token,owner:true,manage:false,until:record.until});return;
+     const chapter=Number(/^work\/master\/manga\/(\d+)$/.exec(pending)?.[1]||0);
+     if(chapter>=1&&chapter<=12){
+      const ctl=new AbortController(), p={kind:'manga',id:'master',chapter};
+      const result=rpc('packedChapterOpen',p,ctl.signal);
+      result.catch(()=>{});fvColdPacked={chapter,ctl,result};
      }
      const fresh=await rpc('state');
      finishLogin({token:record.token,owner:fresh.owner,manage:fresh.manage,until:record.until});return;
@@ -552,8 +550,7 @@ async function loadImage(im,src){
  im.src=v;
  im.classList.add('ready');
 }
-function bytes(data){if(Uint8Array.fromBase64)return Uint8Array.fromBase64(data);
- const raw=atob(data),u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);return u;}
+function bytes(data){const raw=atob(data);return Uint8Array.from(raw,c=>c.charCodeAt(0))}
 function url(x){return URL.createObjectURL(new Blob([bytes(x.base64)],{type:x.type}))}
 async function asset(name,id=''){
  if(!/^[A-Za-z0-9_.-]+$/.test(name))return Promise.reject(Error('UNAVAILABLE'));
@@ -643,20 +640,10 @@ function resumePlace(r,point){
  }
 }
 function clean(){stopReturnSettle();cleanup();cleanup=()=>{}}
-let authorizedWork=null;
-function workAccess(id){
- if(authorizedWork?.id===id&&authorizedWork.token===session)return authorizedWork.value;
- const entry={id,token:session,value:rpc('work',{id})};
- authorizedWork=entry;
- entry.value.catch(()=>{if(authorizedWork===entry)authorizedWork=null});
- return entry.value;
-}
 
 function go(r,push=true){
  r=requestedView(r);
  rememberPlace(route);const returning=returnPoints.get(r);routeReady=null;
- const nextWork=r.startsWith('work/')?r.split('/')[1]:null;
- if(authorizedWork&&authorizedWork.id!==nextWork){authorizedWork=null;privateDocMemo.clear();}
  clean();route=r;pending=r;const tick=++epoch;
  $('#nav').hidden=true;$('#menuBtn').setAttribute('aria-expanded','false');
  if(push){const href=routePath(r);if(location.pathname!==href||location.search||location.hash)history.pushState(null,'',href)}
@@ -675,7 +662,7 @@ function fail(e){
  const x=shell();add(x,n('h1',null,'تعذّر فتح الصفحة'),n('p','error',labels[e.message]||labels.UNAVAILABLE),b('رجوع',()=>go('home'),'back'));
 }
 function reset(){
- clean();authorizedWork=null;privateDocMemo.clear();returnPoints.clear();routeReady=null;session='';sessionDeadline=0;clearTimeout(sessionTimer);owner=false;epoch++;
+ clean();if(fvColdPacked){fvColdPacked.ctl.abort();fvColdPacked=null}privateDocMemo.clear();returnPoints.clear();routeReady=null;session='';sessionDeadline=0;clearTimeout(sessionTimer);owner=false;epoch++;
  try{sessionStorage.removeItem(AUTH_KEY_NAME);localStorage.removeItem(AUTH_KEY_NAME)}catch(_){}
  for(const [k,v] of artMemo)if(!k.startsWith(':')){v.then(URL.revokeObjectURL).catch(()=>{});artMemo.delete(k)}
  $('#menuBtn').hidden=true;$('#nav').hidden=true;
@@ -710,7 +697,7 @@ window.addEventListener('pageshow',expireSession);
 function auth(note){
  if(location.pathname!==FV_LOGIN_PATH){
    try{sessionStorage.setItem(FV_RETURN_KEY,requestedView(pending))}catch(_){}
-   history.replaceState(history.state,'',routePath(pending));
+   history.replaceState(history.state,'',FV_LOGIN_PATH);
  }
  if(BOOT_BRAND.lensFull){const prep=()=>primeLens()?.catch(()=>{});if(window.requestIdleCallback)requestIdleCallback(prep,{timeout:650});else setTimeout(prep,100)}
  const x=shell('auth'),box=n('div','form-shell'),f=n('form'),stage=n('div','status',labels[note]||'');
@@ -1191,7 +1178,7 @@ function shape(txt,id,fn,disabled=false){
 }
 async function work(id,q){
  const x=shell('work '+id);add(x,n('p','shell quiet','جاري فتح العمل…'));
- const w=await workAccess(id);if(q!==epoch)return;
+ const w=await rpc('work',{id});if(q!==epoch)return;
  const root=n('section','workhero'),side=n('div','work-copy'),im=n('img','scene'), logo=n('img');im.alt='';logo.alt='';
  if(!w.art)im.hidden=true;
  if(w.art){const prev=BOOT_BRAND.workPreview[id];if(prev){im.src=prev;im.classList.add('ready')}loadImage(im,asset(w.art,id)).catch(()=>{});}
@@ -1212,7 +1199,7 @@ async function work(id,q){
   root.append(poster);
  }else root.append(im);
  root.append(side);x.replaceChildren(root);
- 
+ if(w.novel&&owner){const warm=()=>{if(q===epoch&&session)privateDocument({id,kind:'novel'}).catch(()=>{})};if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:450});else setTimeout(warm,120)}
 }
 
 const workType={master:991,hunter:992,ghoul:993,mahwoos:994};
@@ -1305,14 +1292,15 @@ function coverCard({className,title,ordinal='',enabled=true,payload=null,onClick
 const chapterOrdinal=['','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
 async function manga(id,q){
  const x=shell();add(x,n('p','quiet','جاري تحميل الفصول…'));
- const w=await workAccess(id);if(q!==epoch)return;
+ const w=await rpc('work',{id});if(q!==epoch)return;
  const g=n('div','chapter-grid cover-shelf'),observe=coverShelf(q);
  for(const c of w.manga){
   const i=Number(c.number);if(!Number.isSafeInteger(i)||i<1||i>999)continue;
   const a=coverCard({className:'chapter',title:c.title,ordinal:'الفصل '+(chapterOrdinal[i]||coverNumerals.format(i)),observe,artNumber:id==='master'&&i<=12?i:0,
    payload:c.cover===true?{kind:'chapter',id,chapter:i}:null,onClick:()=>go('work/'+id+'/manga/'+i)});
   g.append(a);
-  
+  const warm=()=>{if(q===epoch&&session&&owner)privateDocument({id,kind:'manga',chapter:i}).catch(()=>{})};
+  a.addEventListener('pointerenter',warm,{once:true,passive:true});a.addEventListener('focus',warm,{once:true});
  }
  x.replaceChildren(b('رجوع للعمل',()=>go('work/'+id),'back'),display(w.title,'work-'+w.id,w.id),display('فصول المانجا','chapters','','h2'),g.children.length?g:n('p','quiet','مفيش فصول متاحة حاليًا.'));
 }
@@ -1374,95 +1362,64 @@ async function startPdfStream(meta,p,signal){
  signal.addEventListener('abort',close,{once:true});
  return new URL('__fv_pdf/'+key+'.pdf',base).href;
 }
-async function fastPdfTrial(data,p,area,mast,signal,onCleanup,active,start){
- if(!active())return;
- if(data.length!==22488569||!Array.isArray(data.groups)||data.groups.length!==8)throw Error('INVALID');
- const root=data.groups; let prev=0;
- root.forEach((g,i)=>{if(!Array.isArray(g)||g.length!==4||g[0]!==i+1||g[1]!==i+1||
-   g[2]!==prev||!Number.isSafeInteger(g[3])||g[3]<=prev||g[3]-prev>3*1048576)throw Error('INVALID');
-   prev=g[3];
- });
- if(prev!==data.length)throw Error('INVALID');
- mast.prepend(display(data.title,'ch-2',p.id,'h1'));
- const first=bytes(data.cover), expected=[37,80,68,70,45];data.cover='';
- if(first.length!==root[0][3]||!expected.every((n,i)=>first[i]===n))throw Error('MISSING');
- const chunks=[first];
- let next=1;
- const worker=async()=>{while(active()&&next<root.length){const i=next++;
-  const r=await rpc('chapterComparePart',{...p,rev:data.rev,group:i,format:'pdf'},signal);
-  const b=bytes(r.base64);if(b.length!==root[i][3]-root[i][2])throw Error('MISSING');chunks[i]=b;
- }};
- await Promise.all([worker(),worker(),worker()]);
- if(!active())return;
- const file=new Blob(chunks,{type:'application/pdf'});if(file.size!==data.length)throw Error('MISSING');
- area.dataset.completeMs=String(Math.round(performance.now()-start));area.dataset.fastReady='true';
- const src=URL.createObjectURL(file);onCleanup(()=>URL.revokeObjectURL(src));
- const frame=n('iframe','document-preview');frame.title='ثمن الوجود — قراءة PDF';frame.referrerPolicy='no-referrer';
- frame.addEventListener('load',()=>{if(active()){area.dataset.fastVisible='true';area.dataset.openMs=String(Math.round(performance.now()-start));}},{once:true});
- frame.src=src;area.classList.remove('manga-progressive');area.replaceChildren(frame);
-}
-async function fastChapter(p,area,mast,ctl,onCleanup,active){
- const signal=ctl.signal;const status=n('p','quiet','جاري تجهيز أول صفحات الفصل…');status.style.padding='1rem';
- status.setAttribute('role','status');area.classList.add('manga-progressive');area.replaceChildren(status);
- const initial=abOpen;abOpen=null;
- const start=initial?.timing??performance.now();
- const data=initial?.data??await rpc('chapterCompareOpen',{...p,format:AB_FORMAT},signal);
- if(data.format!==AB_FORMAT)throw Error('INVALID');
- if(AB_FORMAT==='pdf'){
-  await fastPdfTrial(data,p,area,mast,signal,onCleanup,active,start);
-  return;
+const PACKED_READER=(()=>{function good(n){return Number.isSafeInteger(n)}
+function dataOf(s){if(typeof s!=='string'||s.length>8000000)throw Error('INVALID');if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+async function mountPacked({area,meta,ctl,fetchPart,onCleanup,active,onError}){
+ const {sizes,offsets,groups,length}=meta, count=sizes?.length;
+ if(!good(count)||count<1||count>100||!Array.isArray(offsets)||offsets.length!==count+1||offsets[0]!==0||offsets.at(-1)!==length||!Array.isArray(groups)||groups.length<1||groups.length>100||groups[0]?.[1]!==1||
+ !sizes.every(s=>Array.isArray(s)&&s.length===2&&s.every(n=>good(n)&&n>0&&n<=8000)&&s[0]*s[1]<=24000000)||
+ !offsets.every((n,i)=>good(n)&&(!i||n-offsets[i-1]>=24)))throw Error('INVALID');
+ let previous=0;
+ for(const g of groups){
+  if(!Array.isArray(g)||g.length!==4||!g.every(good)||g[0]!==previous+1||g[1]<g[0]||g[1]>count||g[1]-g[0]>3||g[2]!==offsets[g[0]-1]||g[3]!==offsets[g[1]]||g[3]-g[2]>6*1048576)throw Error('INVALID');
+  previous=g[1];
  }
- if(!active())return;
- const {sizes,offsets,groups,rev,length}=data;
- if(!Array.isArray(sizes)||sizes.length!==23||!Array.isArray(groups)||groups.length!==7||
-    !Array.isArray(offsets)||offsets.length!==24||offsets[0]!==0||offsets[23]!==length||
-    !offsets.every((n,i)=>Number.isSafeInteger(n)&&(!i||n-offsets[i-1]>=24))||length!==16405766||
-    !sizes.every(a=>Array.isArray(a)&&a.length===2&&a.every(n=>Number.isSafeInteger(n)&&n>=2&&n<=8000)))throw Error('INVALID');
- let last=0;for(const g of groups){if(!Array.isArray(g)||g.length!==4||!g.every(Number.isSafeInteger)||g[0]!==last+1||g[1]<g[0]||g[1]>23||g[3]-g[2]>6*1048576||g[2]!==offsets[g[0]-1]||g[3]!==offsets[g[1]])throw Error('INVALID');last=g[1]}if(last!==23||groups[0][1]!==1)throw Error('INVALID');
- mast.prepend(display(data.title,'ch-2',p.id,'h1'));
- const target=n('div','manga-page-stack'),slots=[],urls=[],jobs=new Map(),nexts=[];
- const ready=new Set();let cover=bytes(data.cover),running=0,shown=false,failure=null,next=1;
- onCleanup(()=>{for(const uri of urls)URL.revokeObjectURL(uri)});
- sizes.forEach(([w,h],i)=>{
-  const slot=n('div','manga-page-slot');slot.dataset.page=String(i+1);slot.style.aspectRatio=w+' / '+h;
-  slot.setAttribute('role','img');slot.setAttribute('aria-label','صفحة '+new Intl.NumberFormat('ar-EG').format(i+1));
-  slots.push(slot);target.append(slot);
- });
- const append=(i,part)=>{
+ if(previous!==count)throw Error('INVALID');
+ const urls=[],slots=[],stack=document.createElement('div');stack.className='manga-page-stack';
+ const numerals=new Intl.NumberFormat('ar-EG');
+ onCleanup(()=>{for(const uri of urls)URL.revokeObjectURL(uri);});
+ for(let i=1;i<=count;i++){
+  const slot=document.createElement('div');slot.className='manga-page-slot';
+  slot.dataset.page=String(i);slot.style.aspectRatio=sizes[i-1].join(' / ');
+  slot.setAttribute('role','img');slot.setAttribute('aria-label','صفحة '+numerals.format(i)+' من '+numerals.format(count));
+  slots.push(slot);stack.append(slot);
+ }
+ let attached=0;
+ function place(index,base64){
   if(!active())return;
-  const slot=slots[i-1],im=n('img');im.alt='';im.setAttribute('aria-hidden','true');im.draggable=false;
-  im.style.cssText='width:100%;height:auto;display:block';im.decoding='async';im.loading=i<=4?'eager':'lazy';
-  const uri=URL.createObjectURL(new Blob([part],{type:'image/webp'}));urls.push(uri);im.src=uri;slot.append(im);ready.add(i);
- };
- function groupBytes(index,block){
-  const g=groups[index];if(!(block instanceof Uint8Array)||block.length!==g[3]-g[2])throw Error('MISSING');
-  for(let i=g[0];i<=g[1];i++){
-   const a=offsets[i-1]-g[2],z=offsets[i]-g[2];
-   if(![82,73,70,70,87,69,66,80].every((x,k)=>block[a+(k<4?k:k+4)]===x))throw Error('MISSING');
-   append(i,block.subarray(a,z));
+  const [first,last,a,z]=groups[index],b=dataOf(base64);if(b.length!==z-a)throw Error('MISSING');
+  for(let page=first;page<=last;page++){
+   const x=offsets[page-1]-a,y=offsets[page]-a;
+   if(![82,73,70,70,87,69,66,80].every((n,j)=>b[x+(j<4?j:j+4)]===n))throw Error('MISSING');
+   const url=URL.createObjectURL(new Blob([b.subarray(x,y)],{type:'image/webp'}));urls.push(url);
+   const img=document.createElement('img');img.alt='';img.setAttribute('aria-hidden','true');img.draggable=false;
+   img.style.cssText='width:100%;height:auto;display:block';img.loading=page<=4?'eager':'lazy';img.decoding='async';img.src=url;
+   slots[page-1].replaceChildren(img);attached++;
   }
-  if(ready.size===23){area.dataset.fastReady='true';area.dataset.completeMs=String(Math.round(performance.now()-start));}
+  if(attached===count)area.dataset.fastReady='true';
  }
- groupBytes(0,cover);cover=null;data.cover='';
- function take(i){
-  const call=rpc('chapterComparePart',{...p,rev,group:i,format:AB_FORMAT},signal).then(r=>{if(active())groupBytes(i,bytes(r.base64));});
-  call.catch(()=>{});jobs.set(i,call);return call;
- }
- // Read ahead in order; leave one request slot for rapid navigation.
- const worker=async()=>{while(active()&&next<groups.length){const i=next++;try{await take(i)}catch(e){failure=e;break;}}};
- const warm=Promise.all([worker(),worker(),worker()]);
- const firstBatch=jobs.get(1);
- await Promise.race([firstBatch,new Promise(r=>setTimeout(r,1800))]).catch(()=>{});
+ place(0,meta.cover);meta.cover='';
  if(!active())return;
+ let next=1,fault=null;
+ async function worker(){while(active()&&!fault&&next<groups.length){
+  const i=next++;
+  try{
+    let r;try{r=await fetchPart(i,ctl.signal)}
+    catch(e){if(!active()||['LOGIN','DENIED','REVOKED','NO_ACCESS','UPDATED'].includes(e.message))throw e;
+      r=await fetchPart(i,ctl.signal);}
+    place(i,r.base64);
+  }
+  catch(e){if(!active())return;fault=e;}
+ }}
+ const warm=Promise.all(Array.from({length:Math.min(3,groups.length-1)},worker));
  await slots[0].querySelector('img').decode();
  if(!active())return;
- area.replaceChildren(target);area.dataset.fastVisible='true';area.dataset.openMs=String(Math.round(performance.now()-start));shown=true;
+ area.replaceChildren(stack);area.dataset.fastVisible='true';
  await warm;
- if(active()&&failure){
-  const retry=b('حصل قطع في تحميل الفصل. جرّب تاني',()=>go(route,false),'back');
-  retry.setAttribute('role','status');target.append(retry);
- }
+ if(fault&&active())onError(fault);
 }
+
+return {mountPacked};})();
 async function reader(id,kind,chapter,q){
  const p={id,kind,...(kind==='manga'?{chapter:Number(chapter)}:{})};
  const stage=shell('document-inline');
@@ -1472,10 +1429,26 @@ async function reader(id,kind,chapter,q){
  let timer,finished=false,blobSrc;const ctl=new AbortController();
  cleanup=()=>{finished=true;ctl.abort();clearInterval(timer);area.replaceChildren();if(blobSrc)URL.revokeObjectURL(blobSrc)};
  try{
-  if(kind==='manga'&&id==='master'&&p.chapter===2){
-   if(!owner)throw Error('DENIED');const before=cleanup;
-   await fastChapter(p,area,mast,ctl,(dispose)=>{cleanup=()=>{before();dispose()}},()=>!finished&&q===epoch);
-   return;
+  if(kind==='manga'&&id==='master'&&p.chapter>=1&&p.chapter<=12){
+   area.classList.add('manga-progressive');
+   const earlyText=n('p','quiet','جاري تجهيز أول صفحة…');earlyText.style.padding='1rem';area.replaceChildren(earlyText);
+   const borrowed=fvColdPacked?.chapter===p.chapter?fvColdPacked:null;
+   if(borrowed){fvColdPacked=null;ctl.signal.addEventListener('abort',()=>borrowed.ctl.abort(),{once:true});}
+   const pendingArt=(borrowed?.result||rpc('packedChapterOpen',p,ctl.signal)).catch(e=>{if(['DENIED','REVOKED','NO_ACCESS','LOGIN'].includes(e.message))throw e;return null});
+   const pendingReader=Promise.resolve(PACKED_READER);
+   const [first,code]=await Promise.all([pendingArt,pendingReader]);
+   if(finished||q!==epoch)return;
+   if(first&&code){
+    mast.prepend(display(first.title,'ch-'+p.chapter,id,'h1'));
+    const before=cleanup;
+    await code.mountPacked({area,meta:first,ctl,onCleanup:dispose=>{cleanup=()=>{before();dispose()}},active:()=>!finished&&q===epoch,
+      fetchPart:(group,signal)=>rpc('packedChapterPart',{...p,rev:first.rev,group},signal),
+      onError:e=>{
+       if(['DENIED','REVOKED','NO_ACCESS','LOGIN','UPDATED'].includes(e.message)){clean();fail(e);return}
+       const block=b('بعض الصفحات لم تتحمّل. أعد المحاولة',()=>go(route,false),'back');block.setAttribute('role','status');area.append(block);
+      }});
+    return;
+   }
   }
   const meta=await privateDocument(p);
   if(finished||q!==epoch)return;
@@ -1591,7 +1564,7 @@ function phaseFor(id){
  return typeof p==='string'&&/^phase-[a-z0-9-]{1,30}$/.test(p)?p:'phase-one';
 }
 function routePath(view){
- return FV_ROOT_PATH+'reading-test.html?view='+encodeURIComponent(requestedView(view))+'&format='+AB_FORMAT;
+ return FV_ROOT_PATH+'reading-test.html?view='+encodeURIComponent(requestedView(view));
  const r=requestedView(view);
  if(r==='home')return FV_ROOT_PATH;
  if(r==='about')return FV_ROOT_PATH+'about-us/';
@@ -1624,7 +1597,7 @@ function canonicalize(view,source=new URL(location.href)){
  if(location.pathname+location.search+location.hash!==target)history.replaceState(history.state,'',target);
 }
 function fromLocation(v){go(requestedView(v),false)}
-document.body.insertAdjacentHTML('beforeend','<div id="fv-test-notice" style="position:fixed;inset-inline-start:12px;bottom:10px;z-index:1000;background:#09121f;color:#adc9e3;border:1px solid #7ca3c3;border-radius:8px;padding:5px 8px;pointer-events:none;font:13px system-ui">اختبار سرعة الفصل التاني · '+(AB_FORMAT==='pdf'?'PDF':'صور')+'</div>');
+document.body.insertAdjacentHTML('beforeend','<div id="fv-12-stage" style="position:fixed;inset-inline-start:12px;bottom:10px;z-index:1000;background:#09121f;color:#adc9e3;border:1px solid #7ca3c3;border-radius:8px;padding:5px 8px;pointer-events:none;font:13px system-ui">اختبار قارئ الفصول الـ١٢</div>');
 startPages();
 window.addEventListener('popstate',()=>{
  const source=new URL(location.href),next=routeFromUrl(source);
