@@ -432,6 +432,7 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 .fv-novel-page-number input{box-sizing:border-box;width:3.25rem;padding-inline:.22rem;text-align:center;appearance:textfield}
 .fv-novel-page-number input::-webkit-inner-spin-button,.fv-novel-page-number input::-webkit-outer-spin-button{appearance:none;margin:0}
 .fv-novel-scroll{touch-action:pan-x pan-y;min-block-size:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain;direction:ltr;overflow-anchor:none}
+.fv-novel-scroll[data-restoring]{overflow:hidden;scroll-behavior:auto;-webkit-overflow-scrolling:auto}
 .fv-novel-stack{width:max(100%,var(--page-width));box-sizing:border-box;padding:clamp(8px,2vw,22px) 0;display:grid;justify-items:center;gap:clamp(8px,1.7vw,16px)}
 .fv-novel-sheet{width:var(--page-width);aspect-ratio:var(--paper-ratio);position:relative;background:#fff;color:#26374a;overflow:hidden;box-shadow:0 2px 10px #02091455}
 .fv-novel-sheet canvas{position:absolute;inset:0;width:100%;height:100%;vertical-align:top;pointer-events:none}
@@ -485,7 +486,7 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
  .fv-novel-page-number input{width:2.55rem}
 }
 @media(max-width:410px){.fv-novel-page-number span:not(.fv-novel-sr){position:absolute;clip-path:inset(50%);inline-size:1px;overflow:hidden}}
-@media(max-width:355px){.fv-novel-header .fv-novel-title{position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%)}.fv-novel-tools{margin-inline-start:auto}}
+@media(max-width:355px){.fv-novel-header .fv-novel-title{position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%)}.fv-novel-tools{margin-inline-start:auto;gap:1px}.fv-novel-page-number input{width:2.25rem}}
 @media(max-width:306px){.fv-novel-tools button,.fv-novel-tools button.fv-novel-icon{min-inline-size:2.08rem;inline-size:2.08rem}}
 .fv-novel-scroll:not(:focus-visible){outline:0}
 .document-field.fv-novel-field{height:calc(100dvh - 72px + var(--fv-reader-extra,0px))}
@@ -1696,11 +1697,11 @@ async function mountFrescaNovel({
  const reader=make('section','fv-novel'), head=make('div','fv-novel-header'), header=make('h1','fv-novel-title',title);
  const tools=make('div','fv-novel-tools'), label=make('label','fv-novel-page-number'), number=make('input');
  const total=make('span',null,' / …'),scroll=make('div','fv-novel-scroll'),stack=make('div','fv-novel-stack');
- const status=make('p','fv-novel-notice'),pending=make('div','fv-novel-loading','جاري فتح الرواية…');
- status.setAttribute('role','status');status.setAttribute('aria-live','polite');pending.setAttribute('role','status');
+ const status=make('p','fv-novel-sr'),notice=make('p','fv-novel-notice'),pending=make('div','fv-novel-loading','جاري فتح الرواية…');
+ status.setAttribute('role','status');status.setAttribute('aria-live','polite');notice.setAttribute('role','status');notice.setAttribute('aria-atomic','true');pending.setAttribute('role','status');
  reader.dataset.reader='pdfjs-novel';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','صفحات الرواية القابلة للتكبير والتحديد');
  number.type='number';number.min='1';number.step='1';number.value='1';number.inputMode='numeric';number.disabled=true;number.setAttribute('aria-label','رقم الصفحة');
- label.append(number,total);tools.append(label);head.append(header,tools);scroll.append(pending);reader.append(head,scroll,status);host.replaceChildren(reader);
+ label.append(number,total);tools.append(label);head.append(header,tools);scroll.append(pending);reader.append(head,scroll,status,notice);host.replaceChildren(reader);
  function toolIcon(kind){
   const icon=S('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.65','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'});
   const path=(d,cls)=>icon.append(S('path',cls?{d,class:cls}:{d}));
@@ -1763,8 +1764,8 @@ async function mountFrescaNovel({
  }
  function showSaveNotice(message,error=false){
   clearTimeout(noticeTimer);cancelAnimationFrame(noticeFrame);
-  status.textContent='';status.dataset.error=String(error);
-  noticeFrame=requestAnimationFrame(()=>{status.textContent=message;noticeTimer=setTimeout(()=>{status.textContent=''},2300)});
+  notice.textContent='';notice.dataset.error=String(error);
+  noticeFrame=requestAnimationFrame(()=>{notice.textContent=message;noticeTimer=setTimeout(()=>{notice.textContent=''},2300)});
  }
  markBtn.addEventListener('click',()=>{
   if(!savePlace(':mark')){showSaveNotice('المتصفح مش قادر يحفظ العلامة.',true);return}
@@ -1777,11 +1778,43 @@ async function mountFrescaNovel({
   }
  },{signal:s});
  
- returnBtn.addEventListener('click',()=>{restorePlace(loadPlace(':mark'));savePlace()},{signal:s});
+ let markReturn=null,markReturnFrame=0,markReturnTimer=0,lastWheel=-Infinity;
+ function finishMarkReturn(commit=true){
+  if(!markReturn)return;
+  cancelAnimationFrame(markReturnFrame);clearTimeout(markReturnTimer);
+  delete scroll.dataset.restoring;
+  if(commit){pinMarkReturn();savePlace()}
+  markReturn=null;
+ }
+ function pinMarkReturn(){
+  if(!markReturn)return;
+  const [page,fraction]=markReturn,rect=sheets[page-1].getBoundingClientRect();
+  const desired=scroll.scrollTop+rect.top-scroll.getBoundingClientRect().top+rect.height*fraction;
+  const top=Math.min(Math.max(0,desired),Math.max(0,scroll.scrollHeight-scroll.clientHeight));
+  if(Math.abs(scroll.scrollTop-top)>.75)scroll.scrollTo({top,left:scroll.scrollLeft,behavior:'instant'});
+ }
+ function returnToMark(){
+  const mark=loadPlace(':mark');
+  if(!Array.isArray(mark)||!Number.isInteger(mark[0])||!Number.isFinite(mark[1])||!sheets.length)return;
+  finishMarkReturn(false);clearTimeout(placeTimer);
+  markReturn=[Math.min(sheets.length,Math.max(1,mark[0])),Math.min(1,Math.max(0,mark[1]))];
+  scroll.dataset.restoring='';
+  pinMarkReturn();render(markReturn[0]-1);queuePosition();
+  markReturnFrame=requestAnimationFrame(()=>{
+   pinMarkReturn();
+   markReturnFrame=requestAnimationFrame(()=>{delete scroll.dataset.restoring;pinMarkReturn();queuePosition()});
+  });
+  markReturnTimer=setTimeout(()=>finishMarkReturn(),1100);
+ }
+ returnBtn.addEventListener('click',returnToMark,{signal:s});
+ for(const event of ['pointerdown','touchstart','keydown']){
+  scroll.addEventListener(event,()=>finishMarkReturn(false),{passive:true,signal:s});
+ }
+ scroll.addEventListener('wheel',()=>{const now=performance.now();if(now-lastWheel>115)finishMarkReturn(false);lastWheel=now},{passive:true,signal:s});
  window.addEventListener('pagehide',()=>savePlace(),{signal:s});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)savePlace()},{signal:s});
  function cleanup(){
-  if(closed)return;savePlace();clearTimeout(placeTimer);clearTimeout(noticeTimer);cancelAnimationFrame(noticeFrame);markPulse?.cancel();closed=true;ctl.abort();signal?.removeEventListener('abort',cleanup);cancelAnimationFrame(paintFrame);
+  if(closed)return;finishMarkReturn();savePlace();clearTimeout(placeTimer);clearTimeout(noticeTimer);cancelAnimationFrame(noticeFrame);markPulse?.cancel();closed=true;ctl.abort();signal?.removeEventListener('abort',cleanup);cancelAnimationFrame(paintFrame);
   IO?.disconnect();RO?.disconnect();clearPaint();void task?.destroy()?.catch(()=>{});
  }
  signal?.addEventListener('abort',cleanup,{once:true});
@@ -1860,18 +1893,18 @@ async function mountFrescaNovel({
   render(current);queuePosition();
  }
  function setZoom(v){
-  if(!doc||fatalError)return;
+  if(!doc||fatalError)return;finishMarkReturn(false);
   zoom=Math.max(1,Math.min(2.5,v));reader.dataset.zoom=String(zoom.toFixed(2));buttons[0].disabled=zoom<=1;buttons[2].disabled=zoom>=2.5;
   buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size();
   status.textContent='تكبير '+Math.round(zoom*100)+'٪';
  }
  function jump(){
-  if(!doc)return;const n=Math.max(1,Math.min(sheets.length,Math.trunc(Number(number.value)||current+1)));
+  if(!doc)return;finishMarkReturn(false);const n=Math.max(1,Math.min(sheets.length,Math.trunc(Number(number.value)||current+1)));
   scroll.scrollTop+=sheets[n-1].getBoundingClientRect().top-scroll.getBoundingClientRect().top;
   current=n-1;number.value=String(n);render(n-1);queuePosition();
  }
  number.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();jump();scroll.focus({preventScroll:true});}},{signal:s});
- number.addEventListener('change',jump,{signal:s});scroll.addEventListener('scroll',queuePosition,{passive:true,signal:s});
+ number.addEventListener('change',jump,{signal:s});scroll.addEventListener('scroll',()=>{pinMarkReturn();queuePosition()},{passive:true,signal:s});
  fvReaderPinch(scroll,()=>zoom,(value,x,y)=>{
    if(!doc||!firstView||fatalError)return;
    const next=Math.max(1,Math.min(2.5,value));
