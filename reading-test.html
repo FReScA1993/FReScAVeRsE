@@ -435,11 +435,13 @@ const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm8
 const base64web=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const newNonce=()=>base64web(crypto.getRandomValues(new Uint8Array(32)));
 const FV_SPEED_API='https://script.google.com/macros/s/AKfycbwc6e0XpFkUvX9M1g5E0hJR8tnILstlkWNQWEb7U3o28YixT0b0Q-np_GWabm3VzsGS/exec';
+const AB_FORMAT=new URL(location.href).searchParams.get('format')==='webp'?'webp':'pdf';
+let abOpen=null;
 async function rpc(method,payload={},signal){
- const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:['pdfPart','pilotPage','pageMedia','chapterFastOpen','chapterFastPart'].includes(method)?42000:17000);
+ const controller=new AbortController(),cancel=()=>controller.abort();const max=setTimeout(cancel,method==='grant'?75000:['pdfPart','pilotPage','pageMedia','chapterFastOpen','chapterFastPart','chapterCompareOpen','chapterComparePart'].includes(method)?42000:17000);
  if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
  try{
-   const result=await fetch(method.startsWith('chapterFast')?FV_SPEED_API:PAGES_API,{method:'POST',body:new URLSearchParams({action:'pages-rpc',body:JSON.stringify({method,payload,token:session})}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
+   const result=await fetch((method.startsWith('chapterFast')||method.startsWith('chapterCompare'))?FV_SPEED_API:PAGES_API,{method:'POST',body:new URLSearchParams({action:'pages-rpc',body:JSON.stringify({method,payload,token:session})}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
    if(!result.ok)throw Error('UNAVAILABLE');const response=await result.json();
    if(!response?.ok)throw Error(response?.error||'UNAVAILABLE');return response.result;
  }catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('UNAVAILABLE');throw e}finally{clearTimeout(max);signal?.removeEventListener('abort',cancel)}
@@ -528,6 +530,12 @@ async function startPages(){
    if(record&&!(record.until>Date.now()))reset();
    if(record?.until>Date.now()&&/^[A-Za-z0-9_-]{43}$/.test(record.token)){
      session=record.token;
+     if(pending==='work/master/manga/2'){
+       const timing=performance.now();
+       const data=await rpc('chapterCompareOpen',{kind:'manga',id:'master',chapter:2,format:AB_FORMAT});
+       abOpen={data,timing};
+       finishLogin({token:record.token,owner:true,manage:false,until:record.until});return;
+     }
      const fresh=await rpc('state');
      finishLogin({token:record.token,owner:fresh.owner,manage:fresh.manage,until:record.until});return;
    }
@@ -544,7 +552,8 @@ async function loadImage(im,src){
  im.src=v;
  im.classList.add('ready');
 }
-function bytes(data){const raw=atob(data);return Uint8Array.from(raw,c=>c.charCodeAt(0))}
+function bytes(data){if(Uint8Array.fromBase64)return Uint8Array.fromBase64(data);
+ const raw=atob(data),u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);return u;}
 function url(x){return URL.createObjectURL(new Blob([bytes(x.base64)],{type:x.type}))}
 async function asset(name,id=''){
  if(!/^[A-Za-z0-9_.-]+$/.test(name))return Promise.reject(Error('UNAVAILABLE'));
@@ -1365,15 +1374,49 @@ async function startPdfStream(meta,p,signal){
  signal.addEventListener('abort',close,{once:true});
  return new URL('__fv_pdf/'+key+'.pdf',base).href;
 }
+async function fastPdfTrial(data,p,area,mast,signal,onCleanup,active,start){
+ if(!active())return;
+ if(data.length!==22488569||!Array.isArray(data.groups)||data.groups.length!==8)throw Error('INVALID');
+ const root=data.groups; let prev=0;
+ root.forEach((g,i)=>{if(!Array.isArray(g)||g.length!==4||g[0]!==i+1||g[1]!==i+1||
+   g[2]!==prev||!Number.isSafeInteger(g[3])||g[3]<=prev||g[3]-prev>3*1048576)throw Error('INVALID');
+   prev=g[3];
+ });
+ if(prev!==data.length)throw Error('INVALID');
+ mast.prepend(display(data.title,'ch-2',p.id,'h1'));
+ const first=bytes(data.cover), expected=[37,80,68,70,45];data.cover='';
+ if(first.length!==root[0][3]||!expected.every((n,i)=>first[i]===n))throw Error('MISSING');
+ const chunks=[first];
+ let next=1;
+ const worker=async()=>{while(active()&&next<root.length){const i=next++;
+  const r=await rpc('chapterComparePart',{...p,rev:data.rev,group:i,format:'pdf'},signal);
+  const b=bytes(r.base64);if(b.length!==root[i][3]-root[i][2])throw Error('MISSING');chunks[i]=b;
+ }};
+ await Promise.all([worker(),worker(),worker()]);
+ if(!active())return;
+ const file=new Blob(chunks,{type:'application/pdf'});if(file.size!==data.length)throw Error('MISSING');
+ area.dataset.completeMs=String(Math.round(performance.now()-start));area.dataset.fastReady='true';
+ const src=URL.createObjectURL(file);onCleanup(()=>URL.revokeObjectURL(src));
+ const frame=n('iframe','document-preview');frame.title='ثمن الوجود — قراءة PDF';frame.referrerPolicy='no-referrer';
+ frame.addEventListener('load',()=>{if(active()){area.dataset.fastVisible='true';area.dataset.openMs=String(Math.round(performance.now()-start));}},{once:true});
+ frame.src=src;area.classList.remove('manga-progressive');area.replaceChildren(frame);
+}
 async function fastChapter(p,area,mast,ctl,onCleanup,active){
  const signal=ctl.signal;const status=n('p','quiet','جاري تجهيز أول صفحات الفصل…');status.style.padding='1rem';
  status.setAttribute('role','status');area.classList.add('manga-progressive');area.replaceChildren(status);
- const data=await rpc('chapterFastOpen',p,signal);
+ const initial=abOpen;abOpen=null;
+ const start=initial?.timing??performance.now();
+ const data=initial?.data??await rpc('chapterCompareOpen',{...p,format:AB_FORMAT},signal);
+ if(data.format!==AB_FORMAT)throw Error('INVALID');
+ if(AB_FORMAT==='pdf'){
+  await fastPdfTrial(data,p,area,mast,signal,onCleanup,active,start);
+  return;
+ }
  if(!active())return;
  const {sizes,offsets,groups,rev,length}=data;
- if(!Array.isArray(sizes)||sizes.length!==23||!Array.isArray(groups)||groups.length!==10||
+ if(!Array.isArray(sizes)||sizes.length!==23||!Array.isArray(groups)||groups.length!==7||
     !Array.isArray(offsets)||offsets.length!==24||offsets[0]!==0||offsets[23]!==length||
-    !offsets.every((n,i)=>Number.isSafeInteger(n)&&(!i||n-offsets[i-1]>=24))||length!==47754948||
+    !offsets.every((n,i)=>Number.isSafeInteger(n)&&(!i||n-offsets[i-1]>=24))||length!==16405766||
     !sizes.every(a=>Array.isArray(a)&&a.length===2&&a.every(n=>Number.isSafeInteger(n)&&n>=2&&n<=8000)))throw Error('INVALID');
  let last=0;for(const g of groups){if(!Array.isArray(g)||g.length!==4||!g.every(Number.isSafeInteger)||g[0]!==last+1||g[1]<g[0]||g[1]>23||g[3]-g[2]>6*1048576||g[2]!==offsets[g[0]-1]||g[3]!==offsets[g[1]])throw Error('INVALID');last=g[1]}if(last!==23||groups[0][1]!==1)throw Error('INVALID');
  mast.prepend(display(data.title,'ch-2',p.id,'h1'));
@@ -1398,11 +1441,11 @@ async function fastChapter(p,area,mast,ctl,onCleanup,active){
    if(![82,73,70,70,87,69,66,80].every((x,k)=>block[a+(k<4?k:k+4)]===x))throw Error('MISSING');
    append(i,block.subarray(a,z));
   }
-  if(ready.size===23)area.dataset.fastReady='true';
+  if(ready.size===23){area.dataset.fastReady='true';area.dataset.completeMs=String(Math.round(performance.now()-start));}
  }
  groupBytes(0,cover);cover=null;data.cover='';
  function take(i){
-  const call=rpc('chapterFastPart',{...p,rev,group:i},signal).then(r=>{if(active())groupBytes(i,bytes(r.base64));});
+  const call=rpc('chapterComparePart',{...p,rev,group:i,format:AB_FORMAT},signal).then(r=>{if(active())groupBytes(i,bytes(r.base64));});
   call.catch(()=>{});jobs.set(i,call);return call;
  }
  // Read ahead in order; leave one request slot for rapid navigation.
@@ -1413,7 +1456,7 @@ async function fastChapter(p,area,mast,ctl,onCleanup,active){
  if(!active())return;
  await slots[0].querySelector('img').decode();
  if(!active())return;
- area.replaceChildren(target);area.dataset.fastVisible='true';shown=true;
+ area.replaceChildren(target);area.dataset.fastVisible='true';area.dataset.openMs=String(Math.round(performance.now()-start));shown=true;
  await warm;
  if(active()&&failure){
   const retry=b('حصل قطع في تحميل الفصل. جرّب تاني',()=>go(route,false),'back');
@@ -1548,7 +1591,7 @@ function phaseFor(id){
  return typeof p==='string'&&/^phase-[a-z0-9-]{1,30}$/.test(p)?p:'phase-one';
 }
 function routePath(view){
- return FV_ROOT_PATH+'reading-test.html?view='+encodeURIComponent(requestedView(view));
+ return FV_ROOT_PATH+'reading-test.html?view='+encodeURIComponent(requestedView(view))+'&format='+AB_FORMAT;
  const r=requestedView(view);
  if(r==='home')return FV_ROOT_PATH;
  if(r==='about')return FV_ROOT_PATH+'about-us/';
@@ -1581,7 +1624,7 @@ function canonicalize(view,source=new URL(location.href)){
  if(location.pathname+location.search+location.hash!==target)history.replaceState(history.state,'',target);
 }
 function fromLocation(v){go(requestedView(v),false)}
-document.body.insertAdjacentHTML('beforeend','<div id="fv-test-notice" style="position:fixed;inset-inline-start:12px;bottom:10px;z-index:1000;background:#09121f;color:#adc9e3;border:1px solid #7ca3c3;border-radius:8px;padding:5px 8px;pointer-events:none;font:13px system-ui">اختبار سرعة الفصل التاني فقط</div>');
+document.body.insertAdjacentHTML('beforeend','<div id="fv-test-notice" style="position:fixed;inset-inline-start:12px;bottom:10px;z-index:1000;background:#09121f;color:#adc9e3;border:1px solid #7ca3c3;border-radius:8px;padding:5px 8px;pointer-events:none;font:13px system-ui">اختبار سرعة الفصل التاني · '+(AB_FORMAT==='pdf'?'PDF':'صور')+'</div>');
 startPages();
 window.addEventListener('popstate',()=>{
  const source=new URL(location.href),next=routeFromUrl(source);
