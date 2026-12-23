@@ -7,7 +7,8 @@ const trustedOrigin=origin=>{
 };
 function frameContains(frame,source){
  if(!source)return false;
- try{return source===frame.contentWindow||source.parent===frame.contentWindow}catch{return false}
+ try{for(let i=0;i<5&&source;i++){if(source===frame.contentWindow)return true;const parent=source.parent;if(parent===source||parent===window)return false;source=parent}}catch{}
+ return false
 }
 export function connectGateway(url,{timeout=9000}={}){
  const dest=new URL(url);
