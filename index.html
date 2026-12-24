@@ -2049,7 +2049,7 @@ async function admin(q){
  const syncScope=()=>{const all=db.allPublishedGrants===true&&scope.value==='all';list.style.display=all?'none':'';for(const input of list.querySelectorAll('input'))input.disabled=all;scopeHelp.textContent=all?'أي عمل جديد هيتفتح للقارئ بعد نشره. الأعمال غير المنشورة تفضل مقفولة.':'علّم على الأعمال اللي يقدر يفتحها.';};
  scope.addEventListener('change',syncScope);
  for(const w of db.works){const input=n('input');input.type='checkbox';input.value=w.id;input.name='works';list.append(add(n('label'),input,n('span',null,w.title)))}
- add(form,db.readerNames===true?formLabel('اسم القارئ',displayName):null,formLabel('إيميل القارئ',email),formLabel('طريقة عرض المكتبة',mode),formLabel('مدة إذن القراءة',duration),db.googleReaderSignIn===true?formLabel('طريقة تسجيل الدخول',signIn):null,customFields,db.allPublishedGrants===true?formLabel('نطاق إذن القراءة',scope):null,scopeHelp,list,submit('احفظ الإذن'),st);
+ add(form,db.readerNames===true?formLabel('اسم القارئ',displayName):null,formLabel('إيميل القارئ',email),formLabel('طريقة عرض المكتبة',mode),formLabel('مدة إذن القراءة',duration),db.googleReaderSignIn===true?formLabel('طريقة تسجيل الدخول',signIn):null,customFields,db.allPublishedGrants===true?formLabel('نطاق إذن القراءة',scope):null,scopeHelp,list,submit('احفظ الإذن'));
  syncScope();
  let saving=false;
  async function save(p){
@@ -2067,16 +2067,81 @@ async function admin(q){
   finally{for(const control of enabled)control.disabled=false;saving=false}
  }
  form.onsubmit=async ev=>{ev.preventDefault();try{await save({email:email.value,mode:mode.value,active:true,duration:duration.value,...(db.readerNames===true?{displayName:displayName.value}:{}),...(db.googleReaderSignIn===true?{signIn:signIn.value}:{}),...(duration.value==='custom'?{durationMinutes:Number(quantity.value)*(unit.value==='days'?1440:60)}:{}),...(db.allPublishedGrants===true?{allPublished:scope.value==='all'}:{}),works:[...list.querySelectorAll('input:checked')].map(a=>a.value)})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}};
- const table=n('div');
- for(const g of db.grants){
-  const row=n('div','panel'),e=n('b',null,g.displayName||g.email);e.dir=g.displayName?'auto':'ltr';
-  if(g.displayName){const details=n('p','quiet',g.email);details.dir='ltr';add(row,e,details)}else row.append(e);
-  add(row,n('p','quiet',g.drivePending?'الحفظ على Drive لسه ما اكتملش. الوصول من الموقع متوقف.':g.active?(g.endsAt&&g.endsAt<=Date.now()?'مدة الإذن خلصت':g.duration==='once'||g.once?(g.onceUsed?'الدخول لمرة واحدة: اتستخدم':'الدخول لمرة واحدة: متاح'):'الإذن شغّال'):'الوصول مسحوب'),
-   add(n('div','controls'),b('عدّل',()=>{editing=g;displayName.value=g.displayName||'';email.value=g.email; mode.value=g.mode;signIn.value=g.signIn==='google'?'google':'otp';duration.value=g.duration||(g.once?'once':'permanent');if(g.duration==='custom'){unit.value=g.durationMinutes%1440===0?'days':'hours';quantity.value=g.durationMinutes/(unit.value==='days'?1440:60);}syncCustom();scope.value=g.allPublished===true?'all':'selected';for(const k of list.querySelectorAll('input'))k.checked=g.works.includes(k.value);syncScope();email.focus();}),
-   g.active||g.drivePending?b('اسحب الوصول',async()=>{try{await save({email:g.email,mode:g.mode,active:false,duration:g.duration||(g.once?'once':'permanent'),works:g.works})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}},'control danger'):null));
-  if(g.active&&g.allPublished===true)row.append(n('p','quiet','كل الأعمال المنشورة الحالية والمستقبلية'));
-  table.append(row)
+ const readers=n('section','reader-admin-readers'),create=n('section'),publication=n('section');
+ const editBox=n('section','panel reader-admin-edit'),editHead=n('h2'),editIdentity=n('p','quiet'),editActions=n('div','controls');
+ editBox.hidden=true; editIdentity.dir='ltr';
+ const query=field('readerQuery','search','ابحث بالاسم أو الإيميل');query.autocomplete='off';query.dir='auto';query.setAttribute('aria-label','ابحث بالاسم أو الإيميل');
+ const filter=n('select');filter.setAttribute('aria-label','حالة إذن القراءة');
+ for(const [key,label] of [['all','الكل'],['active','شغّال'],['expired','منتهي'],['revoked','مسحوب'],['pending','معلّق']]){const option=n('option',null,label);option.value=key;filter.append(option);}
+ const grid=n('div','reader-admin-grid'),count=n('p','quiet'),pagination=n('div','controls reader-admin-pager');
+ count.setAttribute('role','status');
+ const arabicNum=new Intl.NumberFormat('ar-EG');
+ const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').trim();
+ const status=g=>g.drivePending?'pending':!g.active?'revoked':g.endsAt&&g.endsAt<=Date.now()?'expired':'active';
+ const statusText={active:'شغّال',expired:'منتهي',revoked:'مسحوب',pending:'معلّق'};
+ const order=new Intl.Collator('ar',{sensitivity:'base',numeric:true});
+ const dataset=db.grants.slice().sort((a,z)=>order.compare(a.displayName||a.email,z.displayName||z.email)).map(g=>({g,find:normalize((g.displayName||'')+' '+g.email)}));
+ let page=0,focusBack;
+ const prevPage=b('السابق',()=>{page--;drawReaders();}),nextPage=b('التالي',()=>{page++;drawReaders();});
+ function resetEditor(){
+   editing=null;form.reset();syncCustom();syncScope();st.textContent='';
  }
+ function closeReaderEditor(){
+   if(saving)return;
+   resetEditor();editBox.hidden=true;
+   if(focusBack?.isConnected)focusBack.focus();else query.focus();
+ }
+ function openReader(g,button){
+   if(saving)return;
+   resetEditor();editing=g;focusBack=button;
+   displayName.value=g.displayName||'';email.value=g.email;mode.value=g.mode;signIn.value=g.signIn==='google'?'google':'otp';
+   duration.value=g.duration||(g.once?'once':'permanent');
+   if(g.duration==='custom'){unit.value=g.durationMinutes%1440===0?'days':'hours';quantity.value=g.durationMinutes/(unit.value==='days'?1440:60);}
+   scope.value=g.allPublished===true?'all':'selected';
+   for(const k of list.querySelectorAll('input'))k.checked=g.works.includes(k.value);
+   syncCustom();syncScope();
+   editHead.textContent='تعديل إذن '+(g.displayName||g.email);editIdentity.textContent=g.email;
+   editActions.replaceChildren(b('اقفل التفاصيل',closeReaderEditor));
+   if(g.active||g.drivePending)editActions.append(b('اسحب الوصول',async()=>{
+    if(saving||editing!==g||!window.confirm('تسحب الوصول من '+(g.displayName||g.email)+'؟\n'+(g.displayName?g.email+'\n':'')+'ده هيقفل وصول القارئ للأعمال.'))return;
+    try{await save({email:g.email,mode:g.mode,active:false,duration:g.duration||(g.once?'once':'permanent'),works:g.works});}
+    catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE;st.scrollIntoView({block:'nearest'});}
+   },'control danger'));
+   editBox.append(editHead,editIdentity,form,editActions);editBox.hidden=false;
+   editHead.tabIndex=-1;editHead.focus();editBox.scrollIntoView({block:'start'});
+ }
+ function drawReaders(){
+   const terms=normalize(query.value).split(/\s+/).filter(Boolean),f=filter.value;
+   const matches=dataset.filter(({g,find})=>(f==='all'||status(g)===f)&&terms.every(term=>find.includes(term)));
+   const pageSize=20,pages=Math.max(1,Math.ceil(matches.length/pageSize));page=Math.max(0,Math.min(page,pages-1));
+   const rows=matches.slice(page*pageSize,(page+1)*pageSize);
+   grid.replaceChildren();
+   for(const {g} of rows){
+     const row=n('div','reader-admin-row'),identity=n('div','reader-admin-identity'),state=status(g);
+     const title=b(g.displayName||g.email,()=>openReader(g,title),'reader-admin-name');title.dir=g.displayName?'auto':'ltr';
+     identity.append(title);
+     if(g.displayName){const subtitle=n('small',null,g.email);subtitle.dir='ltr';identity.append(subtitle);}
+     const badge=n('span','reader-admin-status',statusText[state]);badge.dataset.state=state;
+     const change=b('عدّل',()=>openReader(g,change));change.setAttribute('aria-label','عدّل إذن '+(g.displayName||g.email));
+     row.append(identity,badge,change);grid.append(row);
+   }
+   count.textContent=matches.length?arabicNum.format(matches.length)+' قارئ · صفحة '+arabicNum.format(page+1)+' من '+arabicNum.format(pages):'مفيش قرّاء بالبحث أو الفلتر ده.';
+   pagination.hidden=pages===1;prevPage.disabled=page===0;nextPage.disabled=page>=pages-1;
+ }
+ const refreshReaders=()=>{page=0;drawReaders();};
+ query.addEventListener('input',refreshReaders);filter.addEventListener('change',refreshReaders);
+ pagination.append(prevPage,nextPage);
+ readers.append(editBox,add(n('div','reader-admin-tools'),query,filter),count,grid,pagination);
+ const tabs=n('nav','controls reader-admin-tabs');tabs.setAttribute('aria-label','أقسام إدارة الوصول');
+ const panels=[readers,create,publication];
+ const switches=['القرّاء','إضافة قارئ','نشر الأعمال'].map((label,i)=>b(label,()=>show(i)));
+ function show(i){
+   if(saving)return;
+   resetEditor();editBox.hidden=true;
+   if(i===1)create.append(form);
+   panels.forEach((p,j)=>{p.hidden=i!==j;switches[j].classList.toggle('primary',i===j);switches[j].setAttribute('aria-pressed',String(i===j));});
+ }
+ tabs.append(...switches);
  const pub=n('div','checker');
  for(const w of db.works){
   const i=n('input');i.type='checkbox';i.checked=db.live.includes(w.id);i.disabled=!w.ready;
@@ -2088,7 +2153,10 @@ async function admin(q){
  const bindResult=n('div','status');
  add(bind,formLabel('العمل',book),formLabel('لينك PDF من فولدر الروايات الجاهزة',drive),submit('اربط الرواية'),bindResult);
  bind.onsubmit=async e=>{e.preventDefault();try{await rpc('bindNovel',{id:book.value,file:drive.value});go('admin',false)}catch(e){bindResult.textContent=labels[e.message]||labels.UNAVAILABLE}};
- add(x,form,display('القرّاء','readers','','h2'),table,display('نشر الأعمال','publishing','','h2'),n('p','quiet','المعالم الخافتة تفضل في مكانها. العنوان يظهر عند النشر، وفتح العمل حسب إذن القارئ.'),pub,display('ربط رواية','bind','','h2'),bind);
+ publication.append(display('نشر الأعمال','publishing','','h2'),n('p','quiet','المعالم الخافتة تفضل في مكانها. العنوان يظهر عند النشر، وفتح العمل حسب إذن القارئ.'),pub,display('ربط رواية','bind','','h2'),bind);
+ const adminCss='.reader-admin-tabs{margin:0 0 1rem;gap:.5rem}.reader-admin-tabs .primary{border-color:#69a5dd}.reader-admin-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(6rem,auto);gap:.55rem}.reader-admin-tools input{width:100%;min-width:0}.reader-admin-grid{border-top:1px solid var(--outline)}.reader-admin-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.5rem;padding:.52rem .1rem;border-bottom:1px solid var(--outline)}.reader-admin-name{display:block;max-width:100%;padding:.24rem 0;background:none;border:0;text-align:start;overflow-wrap:anywhere;color:var(--ink);font-weight:700;min-height:36px}.reader-admin-identity small{display:block;text-align:right;overflow-wrap:anywhere}.reader-admin-status{padding:.15rem .45rem;border:1px solid var(--outline);color:var(--muted);white-space:nowrap}.reader-admin-status[data-state=active]{color:#9bdac2}.reader-admin-status[data-state=pending]{color:#ffceb0}.reader-admin-edit{margin:0 0 1.1rem;scroll-margin-top:75px}.reader-admin-edit .controls{margin-top:.55rem}.reader-admin-pager{margin-top:.8rem}.reader-admin-row .control{padding:.35rem .7rem}@media(max-width:350px){.reader-admin-row{gap:.35rem}.reader-admin-status{padding:.12rem .24rem}}';
+ add(x,n('style',null,adminCss),tabs,st,readers,create,publication);
+ show(0);drawReaders();
 }
 (()=>{
  const bar=document.querySelector('body>header'),menu=$('#nav'),body=document.body;
