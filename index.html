@@ -2042,9 +2042,15 @@ async function admin(q){
  const syncCustom=()=>{const on=duration.value==='custom';customFields.hidden=!on;quantity.disabled=!on;unit.disabled=!on;quantity.max=unit.value==='days'?'365':'8760';};
  duration.addEventListener('change',syncCustom);unit.addEventListener('change',syncCustom);syncCustom();
  mode.options[0].value='allowed';mode.options[1].value='catalog';
+ const scope=n('select');scope.name='readingScope';
+ for(const [id,title] of [['selected','أعمال محددة'],['all','كل الأعمال المنشورة الحالية والمستقبلية']]){const o=n('option',null,title);o.value=id;scope.append(o);}
+ const scopeHelp=n('p','quiet','علّم على الأعمال اللي يقدر يفتحها.');
  const list=n('div','checker');
+ const syncScope=()=>{const all=db.allPublishedGrants===true&&scope.value==='all';list.style.display=all?'none':'';for(const input of list.querySelectorAll('input'))input.disabled=all;scopeHelp.textContent=all?'أي عمل جديد هيتفتح للقارئ بعد نشره. الأعمال غير المنشورة تفضل مقفولة.':'علّم على الأعمال اللي يقدر يفتحها.';};
+ scope.addEventListener('change',syncScope);
  for(const w of db.works){const input=n('input');input.type='checkbox';input.value=w.id;input.name='works';list.append(add(n('label'),input,n('span',null,w.title)))}
- add(form,db.readerNames===true?formLabel('اسم القارئ',displayName):null,formLabel('إيميل القارئ',email),formLabel('طريقة عرض المكتبة',mode),formLabel('مدة إذن القراءة',duration),db.googleReaderSignIn===true?formLabel('طريقة تسجيل الدخول',signIn):null,customFields,n('p','quiet','علّم على الأعمال اللي يقدر يفتحها.'),list,submit('احفظ الإذن'),st);
+ add(form,db.readerNames===true?formLabel('اسم القارئ',displayName):null,formLabel('إيميل القارئ',email),formLabel('طريقة عرض المكتبة',mode),formLabel('مدة إذن القراءة',duration),db.googleReaderSignIn===true?formLabel('طريقة تسجيل الدخول',signIn):null,customFields,db.allPublishedGrants===true?formLabel('نطاق إذن القراءة',scope):null,scopeHelp,list,submit('احفظ الإذن'),st);
+ syncScope();
  let saving=false;
  async function save(p){
   if(saving)return;
@@ -2055,19 +2061,20 @@ async function admin(q){
   st.textContent='جاري حفظ الوصول في الموقع وDrive…';
   try{
    const sameList=(a,b)=>[...a].sort().join('|')===[...b].sort().join('|');
-   const nameOnly=editing&&p.displayName!==undefined&&p.email.trim().toLowerCase()===editing.email&&p.active===editing.active&&p.mode===editing.mode&&p.duration===(editing.duration||(editing.once?'once':'permanent'))&&(p.durationMinutes||0)===(editing.durationMinutes||0)&&sameList(p.works,editing.works);
+   const nameOnly=editing&&p.displayName!==undefined&&p.email.trim().toLowerCase()===editing.email&&p.active===editing.active&&p.mode===editing.mode&&p.duration===(editing.duration||(editing.once?'once':'permanent'))&&(p.durationMinutes||0)===(editing.durationMinutes||0)&&(p.allPublished===undefined||p.allPublished===(editing.allPublished===true))&&sameList(p.works,editing.works);
    await (nameOnly?rpc('fvReaderName',{email:p.email,displayName:p.displayName,...(p.signIn?{signIn:p.signIn}:{})}):rpc('grant',p));go('admin',false)
   }
   finally{for(const control of enabled)control.disabled=false;saving=false}
  }
- form.onsubmit=async ev=>{ev.preventDefault();try{await save({email:email.value,mode:mode.value,active:true,duration:duration.value,...(db.readerNames===true?{displayName:displayName.value}:{}),...(db.googleReaderSignIn===true?{signIn:signIn.value}:{}),...(duration.value==='custom'?{durationMinutes:Number(quantity.value)*(unit.value==='days'?1440:60)}:{}),works:[...list.querySelectorAll('input:checked')].map(a=>a.value)})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}};
+ form.onsubmit=async ev=>{ev.preventDefault();try{await save({email:email.value,mode:mode.value,active:true,duration:duration.value,...(db.readerNames===true?{displayName:displayName.value}:{}),...(db.googleReaderSignIn===true?{signIn:signIn.value}:{}),...(duration.value==='custom'?{durationMinutes:Number(quantity.value)*(unit.value==='days'?1440:60)}:{}),...(db.allPublishedGrants===true?{allPublished:scope.value==='all'}:{}),works:[...list.querySelectorAll('input:checked')].map(a=>a.value)})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}};
  const table=n('div');
  for(const g of db.grants){
   const row=n('div','panel'),e=n('b',null,g.displayName||g.email);e.dir=g.displayName?'auto':'ltr';
   if(g.displayName){const details=n('p','quiet',g.email);details.dir='ltr';add(row,e,details)}else row.append(e);
   add(row,n('p','quiet',g.drivePending?'الحفظ على Drive لسه ما اكتملش. الوصول من الموقع متوقف.':g.active?(g.endsAt&&g.endsAt<=Date.now()?'مدة الإذن خلصت':g.duration==='once'||g.once?(g.onceUsed?'الدخول لمرة واحدة: اتستخدم':'الدخول لمرة واحدة: متاح'):'الإذن شغّال'):'الوصول مسحوب'),
-   add(n('div','controls'),b('عدّل',()=>{editing=g;displayName.value=g.displayName||'';email.value=g.email; mode.value=g.mode;signIn.value=g.signIn==='google'?'google':'otp';duration.value=g.duration||(g.once?'once':'permanent');if(g.duration==='custom'){unit.value=g.durationMinutes%1440===0?'days':'hours';quantity.value=g.durationMinutes/(unit.value==='days'?1440:60);}syncCustom();for(const k of list.querySelectorAll('input'))k.checked=g.works.includes(k.value);email.focus();}),
+   add(n('div','controls'),b('عدّل',()=>{editing=g;displayName.value=g.displayName||'';email.value=g.email; mode.value=g.mode;signIn.value=g.signIn==='google'?'google':'otp';duration.value=g.duration||(g.once?'once':'permanent');if(g.duration==='custom'){unit.value=g.durationMinutes%1440===0?'days':'hours';quantity.value=g.durationMinutes/(unit.value==='days'?1440:60);}syncCustom();scope.value=g.allPublished===true?'all':'selected';for(const k of list.querySelectorAll('input'))k.checked=g.works.includes(k.value);syncScope();email.focus();}),
    g.active||g.drivePending?b('اسحب الوصول',async()=>{try{await save({email:g.email,mode:g.mode,active:false,duration:g.duration||(g.once?'once':'permanent'),works:g.works})}catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE}},'control danger'):null));
+  if(g.active&&g.allPublished===true)row.append(n('p','quiet','كل الأعمال المنشورة الحالية والمستقبلية'));
   table.append(row)
  }
  const pub=n('div','checker');
