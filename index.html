@@ -2028,7 +2028,7 @@ async function admin(q){
  const x=shell('shell permissions');add(x,display('إدارة الوصول','access'));
  const db=await rpc('admin');if(q!==epoch)return;
  const st=n('p','status'),form=n('form','adminform'),email=field('email','email','reader@example.com');email.dir='ltr';
- const displayName=field('displayName','text','مثال: منى تيكتوك');displayName.maxLength=80;
+ const displayName=field('displayName','text','اسم القارئ (اختياري)');displayName.maxLength=80;
  let editing=null;
  const mode=n('select');add(mode,n('option',null,'يشوف بس الأعمال المسموحة'),n('option',null,'يشوف كل العناوين المنشورة'));
  const duration=n('select');duration.name='duration';
