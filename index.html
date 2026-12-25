@@ -522,6 +522,18 @@ function add(p,...children){p.append(...children.filter(Boolean));return p}
 function b(txt,fn,kind='control'){const el=n('button',kind,txt);el.type='button';el.addEventListener('click',fn);return el}
 function a11(text){$('#announce').textContent=text}
 function shell(cl='shell'){const x=n('section',cl);content.replaceChildren(x);return x}
+// Opt-in transport capabilities. The server still authenticates every read.
+// Add a title only after its matching transport and artwork are ready.
+const FV_PACKED_MANGA = new Map([['master', 12]]);
+const FV_CANVAS_NOVELS = new Set(['master', 'hunter', 'ghoul', 'mahwoos']);
+
+function usesPackedManga(id, chapter) {
+ return chapter >= 1 && chapter <= FV_PACKED_MANGA.get(id);
+}
+
+function usesCanvasNovel(id) {
+ return FV_CANVAS_NOVELS.has(id);
+}
 const PAGES_API='https://script.google.com/macros/s/AKfycbwmN6TKxjNmBi_LHYpJxbm80syF0Hq_U0qYi5tesFszrlVxrkD_kcFdA1aLv8UihStZ/exec',PAGES_OWNER='https://script.google.com/macros/s/AKfycbxeVqKg04p7ijF-FJha68vqVx37640Sw5D_mCAYJnJv3e-U1a7ICaHGydrJcaOo5liy/exec',AUTH_KEY_NAME='fv-pages-session-v1-inline-pilot',OWNER_FLOW='fv-pages-owner-flow-v1';
 const base64web=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const newNonce=()=>base64web(crypto.getRandomValues(new Uint8Array(32)));
@@ -647,11 +659,12 @@ async function startPages(){
    if(record&&!(record.until>Date.now()))reset();
    if(record?.until>Date.now()&&/^[A-Za-z0-9_-]{43}$/.test(record.token)){
      session=record.token;
-     const chapter=Number(/^work\/master\/manga\/(\d+)$/.exec(pending)?.[1]||0);
-     if(chapter>=1&&chapter<=12){
-      const ctl=new AbortController(), p={kind:'manga',id:'master',chapter};
+     const opening=/^work\/([a-z][a-z0-9-]{1,47})\/manga\/(\d+)$/.exec(pending);
+     const id=opening?.[1],chapter=Number(opening?.[2]||0);
+     if(usesPackedManga(id,chapter)){
+      const ctl=new AbortController(), p={kind:'manga',id,chapter};
       const result=rpc('packedChapterOpen',p,ctl.signal);
-      result.catch(()=>{});fvColdPacked={chapter,ctl,result};
+      result.catch(()=>{});fvColdPacked={id,chapter,ctl,result};
      }
      const fresh=await rpc('state');
      finishLogin({token:record.token,owner:fresh.owner,manage:fresh.manage,until:record.until});return;
@@ -904,51 +917,16 @@ SOFTWARE.
  }
  draw();
 }
-function mapDraw(rows,img,bright,phaseType){
- const block=n('section','atlas');block.setAttribute('aria-label','المرحلة الأولى');
- const s=S('svg',{viewBox:'0 0 1536 1024',role:'group','aria-label':'المرحلة الأولى'});
- const defs=S('defs'), grad=S('radialGradient',{id:'local-light'});
- grad.append(S('stop',{offset:'0','stop-color':'white'}),S('stop',{offset:'.46','stop-color':'white'}),S('stop',{offset:'1','stop-color':'white','stop-opacity':0}));defs.append(grad);
- const labelShade=S('radialGradient',{id:'portrait-label-shade'});
- labelShade.append(S('stop',{offset:'0','stop-color':'#09121f','stop-opacity':.96}),S('stop',{offset:'.59','stop-color':'#09121f','stop-opacity':.88}),S('stop',{offset:'1','stop-color':'#09121f','stop-opacity':0}));
- defs.append(labelShade);
- const revealMask=S('mask',{id:'atlas-light',x:0,y:0,width:1536,height:1024,maskUnits:'userSpaceOnUse',style:'mask-type:alpha'});
- for(const r of rows){
-  const [cx,cy]=r.xy,rx=r.n===8?180:103,ry=r.n===8?115:84;
-  revealMask.append(S('ellipse',{cx,cy,rx,ry,fill:'url(#local-light)',opacity:r.on?'1':'.15',class:'land','data-work':r.n}));
- }
- // Reveal the light already painted in the source art; do not draw a ring.
- const energy=S('radialGradient',{id:'portal-art-light'});
- const energyShade=S('radialGradient',{id:'portal-art-shadow'});
- for(const [offset,glow,shade] of [[0,0,0],[.43,0,0],[.66,.69,.74],[.79,.96,.81],[.89,.52,.5],[1,0,0]]){
-  energy.append(S('stop',{offset,'stop-color':'white','stop-opacity':glow}));
-  energyShade.append(S('stop',{offset,'stop-color':'#030b16','stop-opacity':shade}));
- }
- defs.append(energy,energyShade);
- const portalBox={cx:1140,cy:432,rx:157,ry:153,'aria-hidden':'true'};
- revealMask.prepend(S('ellipse',{...portalBox,fill:'url(#portal-art-light)',class:'portal-thread-art','data-art-glow':'portal'}));
- defs.append(revealMask);
- s.append(defs,S('image',{href:img,width:1536,height:1024}),
-  S('ellipse',{...portalBox,fill:'url(#portal-art-shadow)',class:'portal-thread-shadow'}),
-  S('image',{href:bright,width:1536,height:1024,mask:'url(#atlas-light)'}));
- const root=[1137,433];
- const narisShade=S('radialGradient',{id:'naris-shadow'});
- narisShade.append(S('stop',{offset:'0', 'stop-color':'#040d1a','stop-opacity':.82}),S('stop',{offset:'.56','stop-color':'#040d1a','stop-opacity':.62}),S('stop',{offset:'1','stop-color':'#040d1a','stop-opacity':0}));
- defs.append(narisShade);
- const deeper=S('radialGradient',{id:'naris-deep-shadow'});
- deeper.append(S('stop',{offset:'0','stop-color':'#030b16','stop-opacity':.98}),
-  S('stop',{offset:'.47','stop-color':'#030b16','stop-opacity':.93}),
-  S('stop',{offset:'.72','stop-color':'#030b16','stop-opacity':.72}),
-  S('stop',{offset:'1','stop-color':'#030b16','stop-opacity':0}));
- defs.append(deeper);
- for(const landmark of rows.filter(n=>[0,1,2,3,4,7,8].includes(n.n))){
-  const [cx,cy]=landmark.xy,quiet=landmark.n===8;
-  const radius=({0:[104,82],1:[105,85],2:[100,76],3:[103,83],4:[126,84],7:[148,104],8:[194,128]})[landmark.n];
-  s.append(S('ellipse',{cx,cy:quiet?cy-28:cy,rx:radius[0],ry:radius[1],fill:quiet?'url(#naris-deep-shadow)':'url(#naris-shadow)',class:'landmark-shade','data-shade':landmark.n,'aria-hidden':'true'}));
- }
- // One hand-drawn fan. Fixed control points separate the branches without
- // moving or reordering the landmarks. Every path's last point is its node.
- const stems=[
+// Artwork-specific settings. A new map can have its own module and geometry.
+const PHASE_ONE_ATLAS = {
+ title:'المرحلة الأولى',
+ art:{night:'atlas-night.webp',light:'atlas-full.webp',title:'type-phase.png'},
+ width:1536,height:1024,root:[1137,433],
+ portal:{cx:1140,cy:432,rx:157,ry:153},
+ transitionOrigin:[.740,.423],
+ inscription:{x:751,y:135,decoration:'M586 154 H915 M632 162 H867',
+  image:{x:581,y:78,width:340,height:67}},
+ stems:[
   'C1041 468 942 525 842 593 C696 692 515 773',
   'C1019 412 942 347 827 286 C693 216 517 201',
   'C1018 435 913 442 785 437 C599 430 418 433',
@@ -959,19 +937,69 @@ function mapDraw(rows,img,bright,phaseType){
   'C1151 508 1174 582 1207 644 C1240 706 1264 755',
   'C1124 372 1137 308 1117 257 C1104 223 1110 186',
   'C1206 466 1240 526 1283 574 C1314 609 1354 637'
- ];
+ ],
+ desktopLabels:[[340,735],[347,204],[306,352],[606,544],[1324,246],[168,929],[1377,500],[1155,837],[1060,178],[1309,681]],
+ phoneLabels:[[418,724],[522,206],[360,367],[683,548],[1330,245],[180,914],[1380,500],[1140,832],[1058,178],[1300,691]],
+ shadowRadii:{0:[104,82],1:[105,85],2:[100,76],3:[103,83],4:[126,84],7:[148,104],8:[194,128]},
+ emphasisSlot:8
+};
+// Render one atlas. Authorization comes from rows returned by the server, not the artwork.
+function mapDraw(rows,img,bright,phaseType,layout=PHASE_ONE_ATLAS,onOpen=id=>go('work/'+id)){
+ const {width,height,root,stems,desktopLabels,phoneLabels,shadowRadii,emphasisSlot,inscription}=layout;
+ const block=n('section','atlas');block.setAttribute('aria-label',layout.title);
+ const s=S('svg',{viewBox:'0 0 '+width+' '+height,role:'group','aria-label':layout.title});
+ const defs=S('defs'), grad=S('radialGradient',{id:'local-light'});
+ grad.append(S('stop',{offset:'0','stop-color':'white'}),S('stop',{offset:'.46','stop-color':'white'}),S('stop',{offset:'1','stop-color':'white','stop-opacity':0}));defs.append(grad);
+ const labelShade=S('radialGradient',{id:'portrait-label-shade'});
+ labelShade.append(S('stop',{offset:'0','stop-color':'#09121f','stop-opacity':.96}),S('stop',{offset:'.59','stop-color':'#09121f','stop-opacity':.88}),S('stop',{offset:'1','stop-color':'#09121f','stop-opacity':0}));
+ defs.append(labelShade);
+ const revealMask=S('mask',{id:'atlas-light',x:0,y:0,width,height,maskUnits:'userSpaceOnUse',style:'mask-type:alpha'});
+ for(const r of rows){
+  const [cx,cy]=r.xy,rx=r.n===emphasisSlot?180:103,ry=r.n===emphasisSlot?115:84;
+  revealMask.append(S('ellipse',{cx,cy,rx,ry,fill:'url(#local-light)',opacity:r.on?'1':'.15',class:'land','data-work':r.n}));
+ }
+ // Reveal the light already painted in the source art; do not draw a ring.
+ const energy=S('radialGradient',{id:'portal-art-light'});
+ const energyShade=S('radialGradient',{id:'portal-art-shadow'});
+ for(const [offset,glow,shade] of [[0,0,0],[.43,0,0],[.66,.69,.74],[.79,.96,.81],[.89,.52,.5],[1,0,0]]){
+  energy.append(S('stop',{offset,'stop-color':'white','stop-opacity':glow}));
+  energyShade.append(S('stop',{offset,'stop-color':'#030b16','stop-opacity':shade}));
+ }
+ defs.append(energy,energyShade);
+ const portalBox={...layout.portal,'aria-hidden':'true'};
+ revealMask.prepend(S('ellipse',{...portalBox,fill:'url(#portal-art-light)',class:'portal-thread-art','data-art-glow':'portal'}));
+ defs.append(revealMask);
+ s.append(defs,S('image',{href:img,width,height}),
+  S('ellipse',{...portalBox,fill:'url(#portal-art-shadow)',class:'portal-thread-shadow'}),
+  S('image',{href:bright,width,height,mask:'url(#atlas-light)'}));
+ const narisShade=S('radialGradient',{id:'naris-shadow'});
+ narisShade.append(S('stop',{offset:'0', 'stop-color':'#040d1a','stop-opacity':.82}),S('stop',{offset:'.56','stop-color':'#040d1a','stop-opacity':.62}),S('stop',{offset:'1','stop-color':'#040d1a','stop-opacity':0}));
+ defs.append(narisShade);
+ const deeper=S('radialGradient',{id:'naris-deep-shadow'});
+ deeper.append(S('stop',{offset:'0','stop-color':'#030b16','stop-opacity':.98}),
+  S('stop',{offset:'.47','stop-color':'#030b16','stop-opacity':.93}),
+  S('stop',{offset:'.72','stop-color':'#030b16','stop-opacity':.72}),
+  S('stop',{offset:'1','stop-color':'#030b16','stop-opacity':0}));
+ defs.append(deeper);
+ for(const landmark of rows.filter(n=>Object.hasOwn(shadowRadii,n.n))){
+  const [cx,cy]=landmark.xy,quiet=landmark.n===emphasisSlot;
+  const radius=shadowRadii[landmark.n];
+  s.append(S('ellipse',{cx,cy:quiet?cy-28:cy,rx:radius[0],ry:radius[1],fill:quiet?'url(#naris-deep-shadow)':'url(#naris-shadow)',class:'landmark-shade','data-shade':landmark.n,'aria-hidden':'true'}));
+ }
+ // One hand-drawn fan. Fixed control points separate the branches without
+ // moving or reordering the landmarks. Every path's last point is its node.
  for(const r of [...rows].sort((a,b)=>Number(a.on)-Number(b.on))){
   const [x,y]=r.xy;
-  const path='M'+root.join(' ')+' '+stems[r.n]+' '+x+' '+y;
-  const opacity=r.n===8?'.045':r.n<4?'.075':'.15';
+  const stem=stems[r.n];
+  const path='M'+root.join(' ')+' '+(stem||'L')+' '+x+' '+y;
+  const opacity=r.n===emphasisSlot?'.045':r.n<4?'.075':'.15';
   s.append(S('path',{d:path,fill:'none',stroke:'#67B7ED','stroke-width':3.1,'stroke-linecap':'round',class:'path',opacity,'data-work':r.n}));
   const link=S('g',{class:r.open?'maplink':'','data-reveal-link':r.n,...(r.open?{role:'link',tabindex:0,'aria-label':r.title}:{})});
-  if(r.open){const act=()=>go('work/'+r.id);link.addEventListener('click',act);link.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();act()}})}
+  if(r.open){const act=()=>onOpen(r.id);link.addEventListener('click',act);link.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();act()}})}
   if(r.open)link.append(S('circle',{cx:x,cy:y,r:32,fill:'transparent',class:'hit'}));
   link.append(S('circle',{cx:x,cy:y,r:6,fill:'#A8DBFD',opacity,class:'node','data-work':r.n}));
   if(r.on){
-   const slots=[[340,735],[347,204],[306,352],[606,544],[1324,246],[168,929],[1377,500],[1155,837],[1060,178],[1309,681]];
-   const [lx,ly]=slots[r.n],label=BOOT_BRAND.mapTitles?.[r.id],h=65,w=label?Math.min(230,65*label.ratio):186;
+   const [lx,ly]=desktopLabels[r.n]||r.xy,label=BOOT_BRAND.mapTitles?.[r.id],h=65,w=label?Math.min(230,65*label.ratio):186;
    const labelbg=S('rect',{x:lx-w/2-11,y:ly-8,width:w+22,height:h+16,rx:7,class:'name name-plate','aria-hidden':'true'});
    const title=S('text',{x:lx,y:ly+29,'text-anchor':'middle',direction:'rtl',class:'name name-copy',...(label?{fill:'transparent',stroke:'transparent',style:'fill:transparent;stroke:transparent'}:{})});
    const [first,...rest]=r.title.split(':');
@@ -980,8 +1008,7 @@ function mapDraw(rows,img,bright,phaseType){
    link.append(labelbg,title);
    if(label)link.append(S('image',{x:lx-w/2,y:ly,width:w,height:h,href:label.src,class:'name fv-ar-map-label','aria-hidden':'true','pointer-events':'none'}));
    // Portrait labels follow the same landmarks, with their own clear spaces in the art.
-   const phoneSlots=[[418,724],[522,206],[360,367],[683,548],[1330,245],[180,914],[1380,500],[1140,832],[1058,178],[1300,691]];
-   const [px,py]=phoneSlots[r.n],ph=94,pw=label?Math.min(242,ph*label.ratio):232;
+   const [px,py]=phoneLabels[r.n]||r.xy,ph=94,pw=label?Math.min(242,ph*label.ratio):232;
    const mobile=S('g',{class:'name portrait-name','aria-hidden':'true'});
    const touch=S('rect',{x:px-150,y:py-19,width:300,height:174,rx:13,class:'portrait-hit',fill:'transparent'});
    if(r.open)mobile.append(touch);
@@ -997,19 +1024,20 @@ function mapDraw(rows,img,bright,phaseType){
   }
   s.append(link);
  }
- s.append(S('circle',{cx:1137,cy:433,r:9,fill:'#b6dfff',class:'portal-origin','aria-hidden':'true'}));
+ s.append(S('circle',{cx:root[0],cy:root[1],r:9,fill:'#b6dfff',class:'portal-origin','aria-hidden':'true'}));
  // The inscription sits in the sky artwork, not in a heading above the map.
  const phaseGroup=S('g',{class:'phase-mark'});s.append(phaseGroup);
- phaseGroup.append(S('path',{d:'M586 154 H915 M632 162 H867',stroke:'#83a3bc','stroke-width':1,opacity:.54}));
- const title=S('text',{x:751,y:135,'text-anchor':'middle',direction:'rtl',class:'phase-inscription','font-size':58,...(phaseType?{opacity:0,style:'opacity:0'}:{})},'المرحلة الأولى');
- phaseGroup.append(title);if(phaseType)phaseGroup.append(S('image',{href:phaseType,x:581,y:78,width:340,height:67,'aria-hidden':'true'}));
+ phaseGroup.append(S('path',{d:inscription.decoration,stroke:'#83a3bc','stroke-width':1,opacity:.54}));
+ const title=S('text',{x:inscription.x,y:inscription.y,'text-anchor':'middle',direction:'rtl',class:'phase-inscription','font-size':58,...(phaseType?{opacity:0,style:'opacity:0'}:{})},layout.title);
+ phaseGroup.append(title);if(phaseType)phaseGroup.append(S('image',{href:phaseType,...inscription.image,'aria-hidden':'true'}));
  return add(block,s);
 }
 function mapSteps(entrance){
  const darkStop=entrance*.951,bridge=entrance*.985,first=entrance+(1-entrance)*.235;
  return {darkStop,bridge,lit:bridge+(first-bridge)*.64,first};
 }
-function threshold(stage,lens,atlas){
+function threshold(stage,lens,atlas,layout=PHASE_ONE_ATLAS){
+ const ratio=layout.width/layout.height,[originX,originY]=layout.transitionOrigin;
  const signal=S('svg',{viewBox:'0 0 1000 1000',preserveAspectRatio:'none',class:'threshold-signal','aria-hidden':'true'});
  const line=S('path',{class:'threshold-thread',fill:'none',pathLength:1});
  const seed=S('ellipse',{class:'threshold-seed',fill:'none'});
@@ -1074,9 +1102,9 @@ function threshold(stage,lens,atlas){
   const span=Math.max(1,bounds.height-sh);
   const entrance=Math.min(.65,Math.max(.29,Math.min(605,sh*.99)/span));
   const wide=sw/sh>1.18,landscape=matchMedia('(orientation: landscape)').matches;
-  const mapW=Math.min(atlas.offsetWidth,sh*1.44,1512),mapH=mapW/1.5;
-  const mx=(atlas.offsetLeft+atlas.offsetWidth/2+(.740-.5)*mapW)/sw*1000,
-   my=(atlas.offsetTop+atlas.offsetHeight/2+(.423-.5)*mapH)/sh*1000;
+  const mapW=Math.min(atlas.offsetWidth,sh*1.44,1512),mapH=mapW/ratio;
+  const mx=(atlas.offsetLeft+atlas.offsetWidth/2+(originX-.5)*mapW)/sw*1000,
+   my=(atlas.offsetTop+atlas.offsetHeight/2+(originY-.5)*mapH)/sh*1000;
   const m=lens.querySelector('.lens-media'), mw=Math.max(1,m.offsetWidth),mh=Math.max(1,m.offsetHeight);
   const cover=getComputedStyle(m.querySelector('img')).objectFit==='cover';
   const imageW=(cover?Math.max:Math.min)(mw,mh*1.5),imageH=imageW/1.5;
@@ -1278,7 +1306,7 @@ async function home(q){
  const afterLensResize=()=>{clearTimeout(sharpTimer);sharpTimer=setTimeout(maybeHD,210)};
  if(first){sharpTimer=setTimeout(maybeHD,1050);window.addEventListener('resize',afterLensResize,{passive:true})}
  cleanup=()=>{active=false;clearInterval(timer);clearTimeout(sharpTimer);window.removeEventListener('resize',afterLensResize);stop()};
- const [st,night,bright,phaseType]=await Promise.all([rpc('state'),asset('atlas-night.webp'),asset('atlas-full.webp'),asset('type-phase.png').catch(()=>null)]);
+ const [st,night,bright,phaseType]=await Promise.all([rpc('state'),asset(PHASE_ONE_ATLAS.art.night),asset(PHASE_ONE_ATLAS.art.light),asset(PHASE_ONE_ATLAS.art.title).catch(()=>null)]);
  if(q!==epoch)return;
  const [nightImg]=await Promise.all([night,bright].map(async src=>{const i=new Image();i.src=src;await i.decode();return i}));
  if(q!==epoch)return;
@@ -1937,7 +1965,6 @@ async function mountFrescaNovel({
 }
 
 return {mountFrescaNovel};})();
-const NOVEL_SCOPE=id=>['master','hunter','ghoul','mahwoos'].includes(id);
 async function reader(id,kind,chapter,q){
  const p={id,kind,...(kind==='manga'?{chapter:Number(chapter)}:{})};
  const stage=shell('document-inline');
@@ -1948,10 +1975,10 @@ async function reader(id,kind,chapter,q){
  if(kind==='manga')fvMangaPinch(area,ctl.signal);
  cleanup=()=>{finished=true;ctl.abort();clearInterval(timer);area.replaceChildren();if(blobSrc)URL.revokeObjectURL(blobSrc)};
  try{
-  if(kind==='manga'&&id==='master'&&p.chapter>=1&&p.chapter<=12){
+  if(kind==='manga'&&usesPackedManga(id,p.chapter)){
    area.classList.add('manga-progressive');
    const earlyText=n('p','quiet','جاري تجهيز أول صفحة…');earlyText.style.padding='1rem';area.replaceChildren(earlyText);
-   const borrowed=fvColdPacked?.chapter===p.chapter?fvColdPacked:null;
+   const borrowed=fvColdPacked?.id===id&&fvColdPacked.chapter===p.chapter?fvColdPacked:null;
    if(borrowed){fvColdPacked=null;ctl.signal.addEventListener('abort',()=>borrowed.ctl.abort(),{once:true});}
    const pendingArt=(borrowed?.result||rpc('packedChapterOpen',p,ctl.signal)).catch(e=>{if(['DENIED','REVOKED','NO_ACCESS','LOGIN'].includes(e.message))throw e;return null});
    const pendingReader=Promise.resolve(PACKED_READER);
@@ -1990,7 +2017,7 @@ async function reader(id,kind,chapter,q){
    }catch(e){if(!finished){clean();fail(e)}}},12000);
    return;
   }
-  if(kind==='novel'&&meta.direct&&meta.length<=16*1048576&&NOVEL_SCOPE(id)){
+  if(kind==='novel'&&meta.direct&&meta.length<=16*1048576&&usesCanvasNovel(id)){
    area.classList.add('fv-novel-field');
    const before=cleanup;
    const dispose=await FRESCA_NOVEL.mountFrescaNovel({host:area,signal:ctl.signal,title:meta.title,readingKey:fvReadingViewer?'fv-novel-place-v1:'+fvReadingViewer+':'+id:'',
