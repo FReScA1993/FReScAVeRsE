@@ -2052,6 +2052,22 @@ async function admin(q){
  add(form,db.readerNames===true?formLabel('اسم القارئ',displayName):null,formLabel('إيميل القارئ',email),formLabel('طريقة عرض المكتبة',mode),formLabel('مدة إذن القراءة',duration),db.googleReaderSignIn===true?formLabel('طريقة تسجيل الدخول',signIn):null,customFields,db.allPublishedGrants===true?formLabel('نطاق إذن القراءة',scope):null,scopeHelp,list,submit('احفظ الإذن'));
  syncScope();
  let saving=false;
+ async function deleteReader(g){
+  if(saving||editing!==g)return;
+  saving=true;
+  const enabled=[...x.querySelectorAll('button,select,input')].filter(c=>!c.disabled);
+  for(const c of enabled)c.disabled=true;
+  st.textContent='جاري حذف القارئ وسحب وصوله…';
+  try{await rpc('fvDeleteReader',{email:g.email});go('admin',false)}
+  catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE;st.scrollIntoView({block:'nearest'});}
+  finally{for(const c of enabled)c.disabled=false;saving=false}
+ }
+ function confirmReaderDeletion(g){
+  if(saving||editing!==g||confirmDelete.open)return;
+  deleteIdentity.textContent=g.displayName ? g.displayName+' · '+g.email : g.email;
+  confirmDelete.showModal();
+  cancelDelete.focus();
+ }
  async function save(p){
   if(saving)return;
   saving=true;
@@ -2070,6 +2086,16 @@ async function admin(q){
  const readers=n('section','reader-admin-readers'),create=n('section'),publication=n('section');
  const editBox=n('section','panel reader-admin-edit'),editHead=n('h2'),editIdentity=n('p','quiet'),editActions=n('div','controls');
  editBox.hidden=true; editIdentity.dir='ltr';
+ const confirmDelete=n('dialog','reader-delete-dialog');
+ const deleteTitle=n('h2',null,'متأكد إنك عايز تحذف القارئ؟');deleteTitle.id='reader-delete-title';
+ const deleteIdentity=n('p');deleteIdentity.id='reader-delete-identity';deleteIdentity.dir='auto';
+ const deleteWarning=n('p',null,'ده هيسحب وصوله ويمسح سجله نهائيًا من قائمة القرّاء.');deleteWarning.id='reader-delete-warning';
+ confirmDelete.setAttribute('aria-labelledby',deleteTitle.id);
+ confirmDelete.setAttribute('aria-describedby',deleteIdentity.id+' '+deleteWarning.id);
+ const cancelDelete=b('إلغاء',()=>confirmDelete.close());
+ const approveDelete=b('حذف نهائي',()=>{const g=editing;confirmDelete.close();if(g)void deleteReader(g);},'control danger');
+ add(confirmDelete,deleteTitle,deleteIdentity,deleteWarning,add(n('div','controls'),cancelDelete,approveDelete));
+ x.append(confirmDelete,n('style',null,'.reader-delete-dialog{border:1px solid var(--outline);border-radius:8px;padding:clamp(16px,4vw,26px);width:min(94vw,460px);background:#101d2b;color:var(--ink);overflow-wrap:anywhere}.reader-delete-dialog::backdrop{background:#050b13bd}.reader-delete-dialog h2{font-size:clamp(1.25rem,4vw,1.8rem)}.reader-delete-dialog .controls{justify-content:flex-end}'));
  const query=field('readerQuery','search','ابحث بالاسم أو الإيميل');query.autocomplete='off';query.dir='auto';query.setAttribute('aria-label','ابحث بالاسم أو الإيميل');
  const filter=n('select');filter.setAttribute('aria-label','حالة إذن القراءة');
  for(const [key,label] of [['all','الكل'],['active','شغّال'],['expired','منتهي'],['revoked','مسحوب'],['pending','معلّق']]){const option=n('option',null,label);option.value=key;filter.append(option);}
@@ -2107,6 +2133,7 @@ async function admin(q){
     try{await save({email:g.email,mode:g.mode,active:false,duration:g.duration||(g.once?'once':'permanent'),works:g.works});}
     catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE;st.scrollIntoView({block:'nearest'});}
    },'control danger'));
+   if(db.readerDeletion===true)editActions.append(b('احذف القارئ نهائيًا',()=>confirmReaderDeletion(g),'control danger'));
    editBox.append(editHead,editIdentity,form,editActions);editBox.hidden=false;
    editHead.tabIndex=-1;editHead.focus();editBox.scrollIntoView({block:'start'});
  }
