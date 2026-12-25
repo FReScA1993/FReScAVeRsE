@@ -1,0 +1,8 @@
+
+#nav .portal-refresh{margin-block-start:7px;border-top:1px solid #284155;border-radius:0 0 4px 4px;display:flex;align-items:center;gap:.65rem;color:#a7cefa;justify-content:flex-start}
+.portal-refresh .gate-refresh-mark{width:29px;height:29px;flex:none;color:var(--blue)}
+.portal-refresh .gate-refresh-mark .outer{stroke:var(--blue);stroke-width:1.4;opacity:.75}
+.portal-refresh .gate-refresh-mark .inner{stroke:currentColor;stroke-width:1.7}
+.portal-refresh .gate-refresh-mark .pulse{fill:var(--blue)}
+.portal-refresh:focus-visible{outline:2px solid #76bbff;outline-offset:-2px}
+@media(prefers-reduced-motion:no-preference){.portal-refresh:hover .pulse,.portal-refresh:focus-visible .pulse{animation:fv-refresh-signal .48s ease-out 1}@keyframes fv-refresh-signal{from{opacity:.25}to{opacity:1}}}

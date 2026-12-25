@@ -1,0 +1,71 @@
+.fv-novel{--reader-ink:#e9f0f7;--reader-soft:#a7b8c9;--reader-line:#26374a;display:flex;flex-direction:column;min-inline-size:0;block-size:100%;background:#09121f;color:var(--reader-ink);direction:rtl;font-family:system-ui,sans-serif;position:relative}
+.fv-novel-header{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center;justify-content:space-between;background:#0d1826;border-block-end:1px solid var(--reader-line);padding:.55rem clamp(.7rem,3vw,1.4rem);min-block-size:2.9rem}
+.fv-novel-title{margin:0;font-size:clamp(.95rem,2.3vw,1.17rem);line-height:1.3;min-inline-size:0;overflow-wrap:anywhere;color:#eff6ff}
+.fv-novel-tools{display:flex;align-items:center;justify-content:flex-end;gap:.3rem;white-space:nowrap;margin-inline-start:auto}
+.fv-novel-tools button,.fv-novel-page-number input{min-block-size:2.65rem;border:1px solid var(--reader-line);border-radius:.45rem;background:#111f2f;color:var(--reader-ink);font:inherit}
+.fv-novel-tools button{cursor:pointer;padding-inline:.72rem;touch-action:manipulation;min-inline-size:2.65rem}
+.fv-novel-tools :is(button,input):focus-visible,.fv-novel-scroll:focus-visible{outline:2px solid #8fc4ff;outline-offset:-2px}
+.fv-novel-tools button:disabled{opacity:.55;cursor:not-allowed}
+.fv-novel-page-number{display:flex;align-items:center;gap:.3rem;margin-inline-end:.35rem;color:var(--reader-soft);direction:ltr}
+.fv-novel-page-number input{box-sizing:border-box;width:3.25rem;padding-inline:.22rem;text-align:center;appearance:textfield}
+.fv-novel-page-number input::-webkit-inner-spin-button,.fv-novel-page-number input::-webkit-outer-spin-button{appearance:none;margin:0}
+.fv-novel-scroll{touch-action:pan-x pan-y;min-block-size:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain;direction:ltr;overflow-anchor:none}
+.fv-novel-scroll[data-restoring]{overflow:hidden;scroll-behavior:auto;-webkit-overflow-scrolling:auto}
+.fv-novel-stack{width:max(100%,var(--page-width));box-sizing:border-box;padding:clamp(8px,2vw,22px) 0;display:grid;justify-items:center;gap:clamp(8px,1.7vw,16px)}
+.fv-novel-sheet{width:var(--page-width);aspect-ratio:var(--paper-ratio);position:relative;background:#fff;color:#26374a;overflow:hidden;box-shadow:0 2px 10px #02091455}
+.fv-novel-sheet canvas{position:absolute;inset:0;width:100%;height:100%;vertical-align:top;pointer-events:none}
+.fv-novel-sheet[data-state="error"]::after{content:'تعذّر عرض الصفحة';position:absolute;inset:1rem;text-align:center;direction:rtl}
+.fv-novel-sheet .textLayer{position:absolute;inset:0;overflow:clip;line-height:1;text-align:initial;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;z-index:1;--text-scale-factor:calc(var(--total-scale-factor)*var(--min-font-size));--min-font-size-inv:calc(1/var(--min-font-size));user-select:text}
+.fv-novel-sheet .textLayer :is(span,br){position:absolute;color:transparent;white-space:pre;cursor:text;transform-origin:0 0}
+.fv-novel-sheet .textLayer > :not(.markedContent),.fv-novel-sheet .textLayer .markedContent span:not(.markedContent){z-index:1;--font-height:0;--scale-x:1;--rotate:0deg;font-size:calc(var(--text-scale-factor) * var(--font-height));transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}
+.fv-novel-sheet .textLayer .markedContent{display:contents}
+.fv-novel-sheet .textLayer ::selection{background:#668fe88c;color:transparent}
+.fv-novel-sr{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.fv-novel-loading{display:grid;place-items:center;min-block-size:9rem;color:var(--reader-soft);direction:rtl;padding:1rem;text-align:center}
+@media(max-width:390px){.fv-novel-header{gap:.35rem;padding:.35rem .48rem}.fv-novel-title{font-size:.96rem}.fv-novel-tools{gap:.22rem}.fv-novel-tools button{padding-inline:.45rem}.fv-novel-page-number{margin-inline-end:.15rem}.fv-novel-page-number input{width:2.65rem}}
+
+/* Invert only the painted interior, not the cover, text layer, or underlying PDF. */
+.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]){background:var(--base);color:#e3e7eb;isolation:isolate}
+.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]) canvas{filter:grayscale(1) invert(1) brightness(.94);mix-blend-mode:screen}
+.fv-novel[data-paper-theme="night"] .fv-novel-sheet:not([data-page="1"]) .textLayer ::selection{background:#75aaff80;color:transparent}
+.fv-novel[data-paper-theme="night"] .fv-novel-theme{border-color:#8fc4ff;background:#192b40}
+.fv-novel-tools .fv-novel-theme{display:grid;place-items:center;inline-size:2.45rem;min-inline-size:2.45rem;padding:0;flex:0 0 auto}
+.fv-novel-theme svg{inline-size:1.08rem;block-size:1.08rem;pointer-events:none}
+.fv-novel-tools .fv-novel-mark{padding-inline:.5rem;white-space:nowrap}
+.fv-novel-mark[data-saved=true]{box-shadow:inset 0 0 0 1px #8fc4ff}
+.fv-novel-notice{position:absolute;z-index:3;inset-inline:12px;inset-block-end:max(14px,env(safe-area-inset-bottom));margin:0 auto;max-inline-size:calc(100% - 24px);width:max-content;padding:.4rem .78rem;background:#111f2f;border:1px solid #8fc4ff;border-radius:.5rem;color:#eff6ff;box-shadow:0 2px 12px #02091488;pointer-events:none;text-align:center;font:500 .9rem/1.5 var(--font)}
+.fv-novel-notice:empty{visibility:hidden}
+.fv-novel-notice[data-error=true]{border-color:#e6ab8f}
+@media(max-width:349px){.fv-novel-tools{flex-wrap:wrap}}
+
+.document-inline .document-field.fv-novel-field{background:#09121f}
+.document-mast:has(+.fv-novel-field){display:none}
+.fv-novel-header .back{min-block-size:2.4rem;border-color:transparent;padding-inline:.6rem}
+.fv-novel-header .fv-novel-title{margin-inline-end:auto}.fv-novel-header .fv-novel-title .brand-type-art{width:auto;max-width:min(190px,45vw);max-height:1.8em;object-fit:contain}
+/* One toolbar row. Preserve each control and its accessible name. */
+.fv-novel-header{flex-wrap:nowrap;min-inline-size:0}
+.fv-novel-header .fv-novel-title{flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-inline-size:0}
+.fv-novel-header .fv-novel-title .brand-type-art{max-width:min(190px,100%);object-position:right}
+.fv-novel-tools{margin:0;flex:none;flex-wrap:nowrap}
+.fv-novel-tools button.fv-novel-icon{display:grid;place-items:center;padding:0;inline-size:2.65rem;flex:0 0 auto}
+.fv-novel-icon svg,.fv-novel-header .fv-reader-back svg{inline-size:1.17rem;block-size:1.17rem;pointer-events:none}
+.fv-novel-mark[data-saved=true] svg .fv-mark-body{fill:#8fc4ff;stroke:#8fc4ff}
+.fv-novel-mark[data-saved=true] svg .fv-mark-plus{stroke:#111f2f}
+.fv-novel-header .fv-reader-back{min-block-size:2.65rem}
+.fv-novel-header .fv-reader-back svg{display:none}
+@media(max-width:650px){
+ .fv-novel-header{gap:.24rem;padding:.3rem .42rem}
+ .fv-novel-header .fv-reader-back{display:grid;place-items:center;flex:none;min-inline-size:2.25rem;min-block-size:2.65rem;padding:0}
+ .fv-novel-header .fv-reader-back span:not(.sr){display:none}
+ .fv-novel-header .fv-reader-back svg{display:block}
+ .fv-novel-tools{gap:.18rem}
+ .fv-novel-tools button,.fv-novel-tools button.fv-novel-icon{min-inline-size:2.32rem;inline-size:2.32rem;padding:0}
+ .fv-novel-page-number{margin-inline-end:0;gap:.15rem}
+ .fv-novel-page-number input{width:2.55rem}
+}
+@media(max-width:410px){.fv-novel-page-number span:not(.fv-novel-sr){position:absolute;clip-path:inset(50%);inline-size:1px;overflow:hidden}}
+@media(max-width:355px){.fv-novel-header .fv-novel-title{position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%)}.fv-novel-tools{margin-inline-start:auto;gap:1px}.fv-novel-page-number input{width:2.25rem}}
+@media(max-width:306px){.fv-novel-tools button,.fv-novel-tools button.fv-novel-icon{min-inline-size:2.08rem;inline-size:2.08rem}}
+.fv-novel-scroll:not(:focus-visible){outline:0}
+.document-field.fv-novel-field{height:calc(100dvh - 72px + var(--fv-reader-extra,0px))}
+
