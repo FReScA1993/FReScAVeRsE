@@ -1,0 +1,8 @@
+
+.invitation-threshold{display:grid;gap:8px;margin-block-start:clamp(15px,4vw,23px);padding:14px 15px;position:relative;border-block-start:1px solid #315474;background:linear-gradient(105deg,#0377F21C,#09121F00 60%);text-align:start}
+.invitation-threshold::before{content:'';position:absolute;inset-block-start:-1px;inset-inline-start:0;width:22px;height:2px;background:var(--blue)}
+.invitation-threshold p{margin:0;line-height:1.62;color:var(--muted);font-size:.94rem}
+.invitation-threshold strong{display:block;margin-block-end:2px;color:var(--ink);font-family:var(--display);font-size:1.05rem}
+.invitation-threshold .whatsapp-invite{display:inline-flex;align-items:center;gap:8px;min-height:44px;width:max-content;max-width:100%;font-weight:700;text-decoration:none;color:var(--ink);padding:5px 13px 5px 16px;background:#11263b;border:1px solid #315474;border-inline-start:2px solid var(--blue);border-radius:0 6px 6px 0}
+.invitation-threshold .whatsapp-invite:is(:hover,:focus-visible){background:#0377F21C;border-color:var(--blue);outline:2px solid var(--blue);outline-offset:2px}
+.invitation-threshold .whatsapp-invite svg{width:21px;height:21px;flex:none;color:var(--blue)}

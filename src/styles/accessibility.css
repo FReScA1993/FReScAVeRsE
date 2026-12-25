@@ -1,0 +1,5 @@
+
+.document-field.manga-progressive{overflow:auto;overscroll-behavior:contain;background:#101721;touch-action:pan-x pan-y;direction:ltr;overflow-anchor:none}
+.manga-page-stack{width:var(--fv-pinch-width,min(100%,950px));margin-inline:auto;display:grid;gap:12px;min-width:0}
+.manga-page-slot{background:#161f2c;overflow:hidden;width:100%}
+.manga-page-slot canvas{display:block;width:100%;height:auto}
