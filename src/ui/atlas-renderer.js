@@ -81,7 +81,15 @@ function mapDraw(rows,img,bright,phaseType,layout=PHASE_ONE_ATLAS,onOpen=id=>go(
  }
  s.append(S('circle',{cx:root[0],cy:root[1],r:9,fill:'#b6dfff',class:'portal-origin','aria-hidden':'true'}));
  // The inscription sits in the sky artwork, not in a heading above the map.
- const phaseGroup=S('g',{class:'phase-mark'});s.append(phaseGroup);
+ const phaseHref=routePath('library')+'#'+layout.libraryPhase;
+ const phaseGroup=S('a',{class:'phase-mark phase-link',href:phaseHref,'aria-label':layout.title});
+ phaseGroup.addEventListener('click',e=>{
+  if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();go('library',true,'#'+layout.libraryPhase);
+ });
+ const box=inscription.image;
+ phaseGroup.append(S('rect',{x:box.x-12,y:box.y-8,width:box.width+24,height:box.height+27,rx:8,class:'phase-link-hit',fill:'transparent','aria-hidden':'true'}));
+ s.append(phaseGroup);
  phaseGroup.append(S('path',{d:inscription.decoration,stroke:'#83a3bc','stroke-width':1,opacity:.54}));
  const title=S('text',{x:inscription.x,y:inscription.y,'text-anchor':'middle',direction:'rtl',class:'phase-inscription','font-size':58,...(phaseType?{opacity:0,style:'opacity:0'}:{})},layout.title);
  phaseGroup.append(title);if(phaseType)phaseGroup.append(S('image',{href:phaseType,...inscription.image,'aria-hidden':'true'}));

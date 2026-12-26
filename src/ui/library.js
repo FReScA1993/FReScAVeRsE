@@ -201,13 +201,23 @@ async function manga(id,q){
 async function library(q){
  const x=shell(),primed=primeCoverShelf(Object.keys(workType).map(id=>({kind:'library',id})));
  const data=await rpc('state');if(q!==epoch)return;
- const list=n('div','library cover-shelf'),observe=coverShelf(q,primed,true);
+ const groups=new Map(),observe=coverShelf(q,primed,true);
  for(const w of data.rows.filter(x=>x.on)){
+  const phase=phaseFor(w.id);
+  if(!groups.has(phase))groups.set(phase,n('div','library cover-shelf'));
   const enabled=!!w.open;
-  list.append(coverCard({className:'tile',title:w.title,enabled,observe,artNumber:workType[w.id]||0,
+  groups.get(phase).append(coverCard({className:'tile',title:w.title,enabled,observe,artNumber:workType[w.id]||0,
    payload:enabled&&w.poster===true?{kind:'library',id:w.id}:null,onClick:()=>go('work/'+w.id)}));
  }
- x.replaceChildren(display('المكتبة','library'),list);
+ const phases=new Map([[PHASE_ONE_ATLAS.libraryPhase,PHASE_ONE_ATLAS.title]]);
+ const sections=[...groups].map(([phase,list])=>{
+  const title=n('h2','library-phase-title',phases.get(phase)||phase);
+  title.id=phase;title.tabIndex=-1;
+  const section=add(n('section','library-phase'),title,list);
+  section.setAttribute('aria-labelledby',phase);
+  return section;
+ });
+ x.replaceChildren(display('المكتبة','library'),...sections);
 }
 function about(){const x=shell(),title=n('h1','about-wordmark'),logo=n('img');title.lang='en';logo.src=BOOT_BRAND.word;logo.alt='FReScAVeRsE';logo.width=1500;logo.height=522;title.append(logo);add(x,title,n('p',null,'عالم واحد. حكايات من أبواب مختلفة.'),b('رجوع للعالم',()=>go('home'),'back'))}
 const privateDocMemo=new Map();
