@@ -11,9 +11,12 @@ async function work(id,q){
  if(w.art){const prev=BOOT_BRAND.workPreview[id];if(prev){im.src=prev;im.classList.add('ready')}loadImage(im,asset(w.art,id)).catch(()=>{});}
  if(id==='master'){logo.className='work-emblem master-approved-emblem';logo.decoding='async';side.append(logo);loadImage(logo,Promise.resolve(siteAsset('master-code-zero-dark.webp'))).catch(()=>{})}
  else if(w.logo){logo.className='work-emblem';loadImage(logo,asset(w.logo,id)).catch(()=>{});side.append(logo)}
+ const silsoButton=shape('سِلسو',id,()=>go('work/'+id+'/manga'),!w.manga.length);
+ const silsoDescription=n('small','silso-description','قصص مصرية مصوّرة');
+ silsoDescription.id='silso-description';silsoButton.setAttribute('aria-describedby',silsoDescription.id);
  add(side,b('رجوع للعالم',()=>go('home'),'back'),display(w.title,'work-'+w.id,w.id),synopsis(w,q,synopsisArt,synopsisWidth),
- add(n('div','work-actions'),shape('رواية',id,()=>go('work/'+id+'/novel'),!w.novel),shape('مانجا',id,()=>go('work/'+id+'/manga'),!w.manga.length)),
- !w.manga.length?n('small','quiet','المانجا غير متاحة للقراءة حاليًا.'):null);
+ add(n('div','work-actions'),shape('رواية',id,()=>go('work/'+id+'/novel'),!w.novel),add(n('div','silso-action'),silsoButton,silsoDescription)),
+ !w.manga.length?n('small','quiet','السِلسو مش متاحة للقراءة حاليًا.'):null);
  if(id==='mahwoos'){
   const poster=n('div','mahwoos-poster'),rails=(viewBox,kind,cut,edge)=>{
    const a=S('svg',{viewBox,class:'chromarails '+kind,'aria-hidden':'true',preserveAspectRatio:'none'});
