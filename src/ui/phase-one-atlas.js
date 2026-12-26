@@ -1,6 +1,6 @@
 // Artwork-specific settings. A new map can have its own module and geometry.
 const PHASE_ONE_ATLAS = {
- title:'المرحلة الأولى',
+ title:'المرحلة الأولى',libraryPhase:'phase-one',
  art:{night:'atlas-night.webp',light:'atlas-full.webp',title:'type-phase.png'},
  width:1536,height:1024,root:[1137,433],
  portal:{cx:1140,cy:432,rx:157,ry:153},
