@@ -200,6 +200,11 @@ header .hamb[aria-expanded="true"]{background:#0377f21c}
 
 .journey-stage .lens-copy>img{display:block;margin:0 auto -6px}
 .phase-mark{opacity:var(--portal-thread-level,0);transition:opacity .12s ease-out}
+.journey-atlas:not([inert]) .phase-link{pointer-events:auto;cursor:pointer}
+.phase-link:focus-visible .phase-link-hit{stroke:#a7d5ff;stroke-width:2;vector-effect:non-scaling-stroke}
+.library-phase+.library-phase{margin-block-start:clamp(26px,5vw,54px)}
+.library-phase-title{scroll-margin-block-start:80px;margin:clamp(14px,3vw,28px) 0 14px;font-size:clamp(1.1rem,3vw,1.6rem);color:#d3e9fa}
+.library-phase-title:focus:not(:focus-visible){outline:none}
 @media(max-width:760px) and (orientation:portrait){
  .journey-stage .lens-copy>.lens-tagline{max-width:calc(100vw - 82px)}
  .journey-stage .lens-copy>.lens-tagline img{height:clamp(27px,8.8vw,38px)}
