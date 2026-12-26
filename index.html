@@ -204,6 +204,11 @@ header .hamb[aria-expanded="true"]{background:#0377f21c}
 
 .journey-stage .lens-copy>img{display:block;margin:0 auto -6px}
 .phase-mark{opacity:var(--portal-thread-level,0);transition:opacity .12s ease-out}
+.journey-atlas:not([inert]) .phase-link{pointer-events:auto;cursor:pointer}
+.phase-link:focus-visible .phase-link-hit{stroke:#a7d5ff;stroke-width:2;vector-effect:non-scaling-stroke}
+.library-phase+.library-phase{margin-block-start:clamp(26px,5vw,54px)}
+.library-phase-title{scroll-margin-block-start:80px;margin:clamp(14px,3vw,28px) 0 14px;font-size:clamp(1.1rem,3vw,1.6rem);color:#d3e9fa}
+.library-phase-title:focus:not(:focus-visible){outline:none}
 @media(max-width:760px) and (orientation:portrait){
  .journey-stage .lens-copy>.lens-tagline{max-width:calc(100vw - 82px)}
  .journey-stage .lens-copy>.lens-tagline img{height:clamp(27px,8.8vw,38px)}
@@ -779,12 +784,13 @@ function resumePlace(r,point){
 }
 function clean(){stopReturnSettle();cleanup();cleanup=()=>{}}
 
-function go(r,push=true){
+function go(r,push=true,anchor=push?'':location.hash){
  r=requestedView(r);
+ const target=r==='library'&&/^#phase-[a-z0-9-]{1,30}$/.test(anchor)?anchor:'';
  rememberPlace(route);const returning=returnPoints.get(r);routeReady=null;
  clean();route=r;pending=r;const tick=++epoch;
  $('#nav').hidden=true;$('#menuBtn').setAttribute('aria-expanded','false');window.dispatchEvent(new Event('fv:nav-reset'));
- if(push){const href=routePath(r);if(location.pathname!==href||location.search||location.hash)history.pushState(null,'',href)}
+ if(push){const href=routePath(r)+target;if(location.pathname+location.search+location.hash!==href)history.pushState(null,'',href)}
  if(!returning)window.scrollTo({top:0,behavior:'instant'});
  if(!session){auth();return}
  const parts=r.split('/'), id=parts[1];
@@ -792,7 +798,10 @@ function go(r,push=true){
  r==='admin'?admin(tick):r==='library'?library(tick):r==='about'?about():home(tick);
  Promise.resolve(done).then(()=>{
   if(tick!==epoch||!session)return;
-  resumePlace(r,returning);routeReady=r;
+  const heading=target&&document.getElementById(target.slice(1));
+  if(heading&&content.contains(heading)){heading.focus({preventScroll:true});heading.scrollIntoView({block:'start',behavior:'instant'});}
+  else resumePlace(r,returning);
+  routeReady=r;
  }).catch(e=>{if(tick!==epoch)return;fail(e)});
 }
 function fail(e){
@@ -925,7 +934,7 @@ SOFTWARE.
 }
 // Artwork-specific settings. A new map can have its own module and geometry.
 const PHASE_ONE_ATLAS = {
- title:'المرحلة الأولى',
+ title:'المرحلة الأولى',libraryPhase:'phase-one',
  art:{night:'atlas-night.webp',light:'atlas-full.webp',title:'type-phase.png'},
  width:1536,height:1024,root:[1137,433],
  portal:{cx:1140,cy:432,rx:157,ry:153},
@@ -1032,7 +1041,15 @@ function mapDraw(rows,img,bright,phaseType,layout=PHASE_ONE_ATLAS,onOpen=id=>go(
  }
  s.append(S('circle',{cx:root[0],cy:root[1],r:9,fill:'#b6dfff',class:'portal-origin','aria-hidden':'true'}));
  // The inscription sits in the sky artwork, not in a heading above the map.
- const phaseGroup=S('g',{class:'phase-mark'});s.append(phaseGroup);
+ const phaseHref=routePath('library')+'#'+layout.libraryPhase;
+ const phaseGroup=S('a',{class:'phase-mark phase-link',href:phaseHref,'aria-label':layout.title});
+ phaseGroup.addEventListener('click',e=>{
+  if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();go('library',true,'#'+layout.libraryPhase);
+ });
+ const box=inscription.image;
+ phaseGroup.append(S('rect',{x:box.x-12,y:box.y-8,width:box.width+24,height:box.height+27,rx:8,class:'phase-link-hit',fill:'transparent','aria-hidden':'true'}));
+ s.append(phaseGroup);
  phaseGroup.append(S('path',{d:inscription.decoration,stroke:'#83a3bc','stroke-width':1,opacity:.54}));
  const title=S('text',{x:inscription.x,y:inscription.y,'text-anchor':'middle',direction:'rtl',class:'phase-inscription','font-size':58,...(phaseType?{opacity:0,style:'opacity:0'}:{})},layout.title);
  phaseGroup.append(title);if(phaseType)phaseGroup.append(S('image',{href:phaseType,...inscription.image,'aria-hidden':'true'}));
@@ -1545,13 +1562,23 @@ async function manga(id,q){
 async function library(q){
  const x=shell(),primed=primeCoverShelf(Object.keys(workType).map(id=>({kind:'library',id})));
  const data=await rpc('state');if(q!==epoch)return;
- const list=n('div','library cover-shelf'),observe=coverShelf(q,primed,true);
+ const groups=new Map(),observe=coverShelf(q,primed,true);
  for(const w of data.rows.filter(x=>x.on)){
+  const phase=phaseFor(w.id);
+  if(!groups.has(phase))groups.set(phase,n('div','library cover-shelf'));
   const enabled=!!w.open;
-  list.append(coverCard({className:'tile',title:w.title,enabled,observe,artNumber:workType[w.id]||0,
+  groups.get(phase).append(coverCard({className:'tile',title:w.title,enabled,observe,artNumber:workType[w.id]||0,
    payload:enabled&&w.poster===true?{kind:'library',id:w.id}:null,onClick:()=>go('work/'+w.id)}));
  }
- x.replaceChildren(display('المكتبة','library'),list);
+ const phases=new Map([[PHASE_ONE_ATLAS.libraryPhase,PHASE_ONE_ATLAS.title]]);
+ const sections=[...groups].map(([phase,list])=>{
+  const title=n('h2','library-phase-title',phases.get(phase)||phase);
+  title.id=phase;title.tabIndex=-1;
+  const section=add(n('section','library-phase'),title,list);
+  section.setAttribute('aria-labelledby',phase);
+  return section;
+ });
+ x.replaceChildren(display('المكتبة','library'),...sections);
 }
 function about(){const x=shell(),title=n('h1','about-wordmark'),logo=n('img');title.lang='en';logo.src=BOOT_BRAND.word;logo.alt='FReScAVeRsE';logo.width=1500;logo.height=522;title.append(logo);add(x,title,n('p',null,'عالم واحد. حكايات من أبواب مختلفة.'),b('رجوع للعالم',()=>go('home'),'back'))}
 const privateDocMemo=new Map();
