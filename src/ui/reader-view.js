@@ -13,21 +13,26 @@ async function reader(id,kind,chapter,q){
    const earlyText=n('p','quiet','جاري تجهيز أول صفحة…');earlyText.style.padding='1rem';area.replaceChildren(earlyText);
    const borrowed=fvColdPacked?.id===id&&fvColdPacked.chapter===p.chapter?fvColdPacked:null;
    if(borrowed){fvColdPacked=null;ctl.signal.addEventListener('abort',()=>borrowed.ctl.abort(),{once:true});}
-   const pendingArt=(borrowed?.result||rpc('packedChapterOpen',p,ctl.signal)).catch(e=>{if(['DENIED','REVOKED','NO_ACCESS','LOGIN'].includes(e.message))throw e;return null});
-   const pendingReader=Promise.resolve(PACKED_READER);
-   const [first,code]=await Promise.all([pendingArt,pendingReader]);
-   if(finished||q!==epoch)return;
-   if(first&&code){
+   const accessFailure=e=>['DENIED','REVOKED','NO_ACCESS','LOGIN'].includes(e?.message);
+   const retry=e=>{
+    if(finished||q!==epoch)return;
+    if(accessFailure(e)){clean();fail(e);return}
+    const notice=n('div','quiet'), message=n('p',null,'الفصل ما اتحمّلش بالكامل.');
+    notice.setAttribute('role','status');notice.style.padding='1rem';
+    add(notice,message,b('جرّب تاني',()=>go(route,false),'back'));
+    if(area.dataset.fastVisible==='true')area.append(notice);
+    else area.replaceChildren(notice);
+   };
+   try{
+    const first=await (borrowed?.result||rpc('packedChapterOpen',p,ctl.signal));
+    if(finished||q!==epoch)return;
+    if(!first)throw Error('UNAVAILABLE');
     mast.prepend(display(first.title,'ch-'+p.chapter,id,'h1'));
     const before=cleanup;
-    await code.mountPacked({area,meta:first,ctl,onCleanup:dispose=>{cleanup=()=>{before();dispose()}},active:()=>!finished&&q===epoch,
-      fetchPart:(group,signal)=>rpc('packedChapterPart',{...p,rev:first.rev,group},signal),
-      onError:e=>{
-       if(['DENIED','REVOKED','NO_ACCESS','LOGIN','UPDATED'].includes(e.message)){clean();fail(e);return}
-       const block=b('بعض الصفحات لم تتحمّل. أعد المحاولة',()=>go(route,false),'back');block.setAttribute('role','status');area.append(block);
-      }});
-    return;
-   }
+    await PACKED_READER.mountPacked({area,meta:first,ctl,onCleanup:dispose=>{cleanup=()=>{before();dispose()}},active:()=>!finished&&q===epoch,
+     fetchPart:(group,signal)=>rpc('packedChapterPart',{...p,rev:first.rev,group},signal),onError:retry});
+   }catch(e){retry(e)}
+   return;
   }
   const meta=await privateDocument(p);
   if(finished||q!==epoch)return;
