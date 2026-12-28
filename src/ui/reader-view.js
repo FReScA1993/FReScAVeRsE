@@ -83,6 +83,7 @@ async function reader(id,kind,chapter,q,quality=''){
    area.classList.add('manga-progressive');
    const loading=n('p','quiet','جاري تجهيز أول صفحة…');loading.style.padding='1rem';area.replaceChildren(loading);
    const tier={...p,quality};
+   const module=import(siteAsset('fv-manga-webp.mjs?v=silso-reader-render-v2'));void module.catch(()=>{});
    const meta=await rpc('highChapterOpen',tier,ctl.signal);
    if(finished||q!==epoch)return;
    if(!meta||!['image/webp','image/png'].includes(meta.format)||typeof meta.title!=='string'||typeof meta.rev!=='string'||!meta.rev||
@@ -105,7 +106,7 @@ async function reader(id,kind,chapter,q,quality=''){
     return data;
    };
    mast.prepend(display(meta.title,'ch-'+p.chapter,id,'h1'));
-   const {showManga}=await import(siteAsset('fv-manga-webp.mjs?v=silso-tier-cache-v1'));
+   const {showManga}=await module;
    if(finished||q!==epoch)return;
    const [width,height]=meta.sizes[0];
    await showManga({area,signal:ctl.signal,demandOnly:true,heavy:quality==='ultra',individual:{format:meta.format,count:meta.count,width,height,sizes:meta.sizes,
