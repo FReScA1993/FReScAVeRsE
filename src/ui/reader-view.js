@@ -46,7 +46,7 @@ function mountSilsoChapterNav({id,chapter,mast,area,active,signal}){
     if(number===chapter){button.setAttribute('aria-current','page');button.autofocus=true;}
     item.append(button);list.append(item);
    }
-   dialog.append(top,list);mast.after(dialog);picker.disabled=false;
+   dialog.append(top,list);mast.parentElement.append(dialog);picker.disabled=false;
   }catch(_){/* The reader keeps working when its optional chapter catalog is unavailable. */}
  }
  function detect(){
@@ -58,7 +58,7 @@ function mountSilsoChapterNav({id,chapter,mast,area,active,signal}){
  observer=new MutationObserver(detect);observer.observe(area,{childList:true,subtree:true});detect();
  signal.addEventListener('abort',()=>{observer.disconnect();if(dialog?.open)dialog.close();dialog?.remove();footer?.remove();picker?.remove();},{once:true});
 }
-async function reader(id,kind,chapter,q){
+async function reader(id,kind,chapter,q,quality=''){
  const p={id,kind,...(kind==='manga'?{chapter:Number(chapter)}:{})};
  const stage=shell('document-inline');
  const mast=n('div','document-mast'), back=b(kind==='manga'?'رجوع للفصول':'رجوع للعمل',()=>go('work/'+id+(kind==='manga'?'/manga':'')),'back');
@@ -66,11 +66,53 @@ async function reader(id,kind,chapter,q){
  add(stage,mast,area);mast.append(back);
  let timer,finished=false,blobSrc;const ctl=new AbortController();
  if(kind==='manga'){
-  fvMangaPinch(area,ctl.signal,mast);
+  fvMangaPinch(area,ctl.signal,mast,quality);
   mountSilsoChapterNav({id,chapter:p.chapter,mast,area,signal:ctl.signal,active:()=>!finished&&q===epoch});
  }
  cleanup=()=>{finished=true;ctl.abort();clearInterval(timer);area.replaceChildren();if(blobSrc)URL.revokeObjectURL(blobSrc)};
+ const premiumFailure=e=>{
+  if(finished||q!==epoch)return;
+  if(!['PREMIUM_STORAGE','RATE_LIMITED','QUALITY_DENIED'].includes(e?.message)){clean();fail(e);return;}
+  cleanup?.();
+  const note=n('div','quiet'),text=e.message==='PREMIUM_STORAGE'?'مساحة القراءة المؤقتة مش متاحة للجودة دي.':e.message==='RATE_LIMITED'?'التحميل بالجودة دي متوقف مؤقتًا.':'الجودة دي مش متاحة لحسابك دلوقتي.';
+  note.setAttribute('role','status');note.style.padding='1rem';
+  add(note,n('p',null,text),b('اقرأ بالجودة العادية',()=>go('work/'+id+'/manga/'+p.chapter),'back'));area.replaceChildren(note);
+ };
  try{
+  if(quality&&kind==='manga'&&Number.isSafeInteger(p.chapter)&&p.chapter>0){
+   area.classList.add('manga-progressive');
+   const loading=n('p','quiet','جاري تجهيز أول صفحة…');loading.style.padding='1rem';area.replaceChildren(loading);
+   const tier={...p,quality};
+   const meta=await rpc('highChapterOpen',tier,ctl.signal);
+   if(finished||q!==epoch)return;
+   if(!meta||!['image/webp','image/png'].includes(meta.format)||typeof meta.title!=='string'||typeof meta.rev!=='string'||!meta.rev||
+      !Number.isSafeInteger(meta.count)||meta.count<1||meta.count>100||!Array.isArray(meta.sizes)||meta.sizes.length!==meta.count||
+      !meta.sizes.every(s=>Array.isArray(s)&&s.length===2&&s.every(v=>Number.isSafeInteger(v)&&v>0&&v<=8000)&&s[0]*s[1]<=(quality==='ultra'?25165824:24000000)))throw Error('UNAVAILABLE');
+   const multipart=meta.chunkSize!==undefined||meta.pageLengths!==undefined;
+   if(meta.format==='image/png'&&!multipart)throw Error('UNAVAILABLE');
+   if(multipart&&(!Number.isSafeInteger(meta.chunkSize)||meta.chunkSize<262144||meta.chunkSize>4194304||
+      !Array.isArray(meta.pageLengths)||meta.pageLengths.length!==meta.count||!meta.pageLengths.every(l=>Number.isSafeInteger(l)&&l>=24&&l<=67108864)))throw Error('UNAVAILABLE');
+   const readPage=async(page,signal)=>{
+    const query={...tier,rev:meta.rev,page};
+    if(!multipart)return bytes((await rpc('highChapterPage',query,signal)).base64);
+    const length=meta.pageLengths[page-1],data=new Uint8Array(length);
+    for(let at=0,part=0;at<length;at+=meta.chunkSize,part++){
+     signal.throwIfAborted();
+     const result=bytes((await rpc('highChapterChunk',{...query,part},signal)).base64);
+     signal.throwIfAborted();
+     if(result.byteLength!==Math.min(meta.chunkSize,length-at))throw Error('MISSING');data.set(result,at);
+    }
+    return data;
+   };
+   mast.prepend(display(meta.title,'ch-'+p.chapter,id,'h1'));
+   const {showManga}=await import(siteAsset('fv-manga-webp.mjs?v=silso-tier-cache-v1'));
+   if(finished||q!==epoch)return;
+   const [width,height]=meta.sizes[0];
+   await showManga({area,signal:ctl.signal,demandOnly:true,heavy:quality==='ultra',individual:{format:meta.format,count:meta.count,width,height,sizes:meta.sizes,
+    read:readPage},
+    onFatal:premiumFailure});
+   return;
+  }
   if(kind==='manga'&&usesPackedManga(id,p.chapter)){
    area.classList.add('manga-progressive');
    const earlyText=n('p','quiet','جاري تجهيز أول صفحة…');earlyText.style.padding='1rem';area.replaceChildren(earlyText);
@@ -150,5 +192,5 @@ async function reader(id,kind,chapter,q){
   timer=setInterval(async()=>{try{
    const d=await rpc('readerCheck',p);if(!finished&&d.rev!==meta.rev){privateDocMemo.delete(JSON.stringify(p));go(route,false)}
   }catch(e){if(!finished){clean();fail(e)}}},9000);
- }catch(e){if(!finished&&q===epoch)fail(e)}
+ }catch(e){if(!finished&&q===epoch){if(quality&&kind==='manga')premiumFailure(e);else fail(e)}}
 }

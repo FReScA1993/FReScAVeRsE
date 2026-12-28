@@ -113,7 +113,7 @@ async function startPages(){
      session=record.token;
      const opening=/^work\/([a-z][a-z0-9-]{1,47})\/manga\/(\d+)$/.exec(pending);
      const id=opening?.[1],chapter=Number(opening?.[2]||0);
-     if(usesPackedManga(id,chapter)){
+     if(usesPackedManga(id,chapter)&&!silsoQualityFromUrl(pending,source)){
       const ctl=new AbortController(), p={kind:'manga',id,chapter};
       const result=rpc('packedChapterOpen',p,ctl.signal);
       result.catch(()=>{});fvColdPacked={id,chapter,ctl,result};

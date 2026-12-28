@@ -60,6 +60,29 @@ async function admin(q){
  const readers=n('section','reader-admin-readers'),create=n('section'),publication=n('section');
  const editBox=n('section','panel reader-admin-edit'),editHead=n('h2'),editIdentity=n('p','quiet'),editActions=n('div','controls');
  editBox.hidden=true; editIdentity.dir='ltr';
+ const qualityEditor=n('form','adminform'),qualityMax=n('select'),qualitySave=submit('احفظ الجودة'),qualityNote=n('p','quiet','الجودة دي بتتطبق بس على الأعمال المسموح للقارئ يفتحها.'),qualityStatus=n('p','status');
+ qualityMax.name='maxQuality';qualityStatus.setAttribute('role','status');
+ for(const [value,label] of [['1k','من غير جودة إضافية'],['2k','جودة عالية'],['4k','جودة خارقة']]){
+  const option=n('option',null,label);option.value=value;qualityMax.append(option);
+ }
+ const normalizeQuality=value=>['2k','4k'].includes(value)?value:'1k';
+ function syncQualityEditor(){
+  qualityMax.disabled=saving;qualitySave.disabled=saving||!editing||qualityMax.value===normalizeQuality(editing.maxQuality);
+ }
+ qualityMax.addEventListener('change',()=>{qualityStatus.textContent='';syncQualityEditor();});
+ qualityEditor.onsubmit=async e=>{
+  e.preventDefault();const reader=editing,maxQuality=qualityMax.value;
+  if(db.qualityGrants!==true||saving||!reader||!['1k','2k','4k'].includes(maxQuality)||maxQuality===normalizeQuality(reader.maxQuality))return;
+  saving=true;syncQualityEditor();qualityStatus.textContent='جاري حفظ الجودة…';
+  try{
+   const out=await rpc('setReaderMaxQuality',{email:reader.email,maxQuality});
+   if(q!==epoch||editing!==reader)return;
+   if(out?.email!==reader.email||out.maxQuality!==maxQuality)throw Error('CONFLICT');
+   reader.maxQuality=out.maxQuality;qualityStatus.textContent='اتحفظت الجودة. صلاحيات الأعمال زي ما هي.';a11(qualityStatus.textContent);
+  }catch(e){if(q===epoch&&editing===reader)qualityStatus.textContent=labels[e.message]||labels.UNAVAILABLE}
+  finally{saving=false;if(q===epoch&&editing===reader)syncQualityEditor();}
+ };
+ add(qualityEditor,formLabel('أعلى جودة إضافية',qualityMax),qualityNote,qualitySave,qualityStatus);
  const confirmDelete=n('dialog','reader-delete-dialog');
  const deleteTitle=n('h2',null,'متأكد إنك عايز تحذف القارئ؟');deleteTitle.id='reader-delete-title';
  const deleteIdentity=n('p');deleteIdentity.id='reader-delete-identity';deleteIdentity.dir='auto';
@@ -108,7 +131,8 @@ async function admin(q){
     catch(e){st.textContent=labels[e.message]||labels.UNAVAILABLE;st.scrollIntoView({block:'nearest'});}
    },'control danger'));
    if(db.readerDeletion===true)editActions.append(b('احذف القارئ نهائيًا',()=>confirmReaderDeletion(g),'control danger'));
-   editBox.append(editHead,editIdentity,form,editActions);editBox.hidden=false;
+   if(db.qualityGrants===true){qualityMax.value=normalizeQuality(g.maxQuality);qualityStatus.textContent='';syncQualityEditor();}
+   editBox.append(editHead,editIdentity,form,...(db.qualityGrants===true?[qualityEditor]:[]),editActions);editBox.hidden=false;
    editHead.tabIndex=-1;editHead.focus();editBox.scrollIntoView({block:'start'});
  }
  function drawReaders(){
@@ -135,16 +159,44 @@ async function admin(q){
  readers.append(editBox,add(n('div','reader-admin-tools'),query,filter),count,grid,pagination);
  const tabs=n('nav','controls reader-admin-tabs');tabs.setAttribute('aria-label','أقسام إدارة الوصول');
  const chapterRelease=n('section'),chapterForm=n('form','adminform'),releaseBook=n('select'),releaseSlot=n('select'),releasePack=field('chapterPack','text','لينك باك القراية على الدرايف'),releaseButton=submit('انشر الفصل'),releaseStatus=n('p','status'),releaseSummary=n('p','quiet');
+ const releaseQualityLabel=(text,input,folder)=>{
+  const label=formLabel(text,input),help=n('small','quiet fv-release-folder-help','السِلسو ريدر ← فولدر العمل ← ');
+  help.id='fv-release-folder-'+folder.toLowerCase().replace('/', '-');help.append(n('bdi',null,folder));input.setAttribute('aria-describedby',help.id);label.append(help);return label;
+ };
+ const releaseTiers=[
+  {mode:'high',label:'جودة عالية',folder:'2K',supported:'supportsHighQuality',bound:'highQuality'},
+  {mode:'ultra',label:'جودة خارقة',folder:'4K',supported:'supportsUltraQuality',bound:'ultraQuality'}
+ ];
+ for(const tier of releaseTiers){
+  const input=field(tier.mode+'ChapterPack','text','معرّف الباك على الدرايف'),button=b('اربط '+tier.label,()=>void bindTier(tier));
+  input.required=false;input.dir='ltr';input.maxLength=500;
+  Object.assign(tier,{input,button,field:releaseQualityLabel(tier.label,input,tier.folder)});
+ }
  releasePack.dir='ltr';releasePack.maxLength=500;releasePack.required=true;
  releaseStatus.setAttribute('role','status');
- let releaseWorks=null,releaseLoading=false,chapterWriting=false;
+ let releaseWorks=null,releaseLoading=false,chapterWriting=false,pendingQuality=false;
+ const pendingMode=b('تجهيز باكات الفصول من غير نشر',()=>{if(chapterWriting||releaseLoading)return;pendingQuality=!pendingQuality;clearQualityFields();releaseWorks=null;syncRelease();void loadChapterReleases();});
+ pendingMode.hidden=db.pendingQuality!==true;
+ const savePending=b('احفظ الباكات من غير نشر',()=>void stageQuality());
  const releaseLabels={INVALID:'لينك الباك أو رقم الفصل مش صحيح.',NOT_FOUND:'ملقناش الباك في المجلد الخاص بده.',MISSING:'الباك أو الكفر أو بيانات الفصل مش جاهزة. الفصل لسه مخفي.',DENIED:'نشر الفصول متاح للمالك بس.',CONFLICT:'حالة الفصل اتغيّرت. افتح القسم تاني عشان تراجعها.'};
  const pickedBook=()=>releaseWorks?.find(w=>w.id===releaseBook.value);
  const pickedSlot=()=>pickedBook()?.slots?.find(s=>String(s.chapter)===releaseSlot.value);
  function syncRelease(){
-  const w=pickedBook(),s=pickedSlot(),locked=!s||s.state==='live'||chapterWriting;
+  const w=pickedBook(),s=pickedSlot(),locked=pendingQuality||!s||s.state==='live'||chapterWriting;
   releaseBook.disabled=!releaseWorks?.length||chapterWriting;releaseSlot.disabled=!w||chapterWriting;
   releasePack.disabled=locked;releaseButton.disabled=locked||!releasePack.value.trim();
+  releasePack.parentElement.hidden=pendingQuality;releaseButton.hidden=pendingQuality;
+  pendingMode.setAttribute('aria-pressed',String(pendingQuality));
+  pendingMode.textContent=pendingQuality?'ارجع لنشر الفصول':'تجهيز باكات الفصول من غير نشر';
+  savePending.hidden=!pendingQuality||!s||s.state==='live';
+  savePending.disabled=savePending.hidden||chapterWriting||!releaseTiers.some(t=>w?.[t.supported]===true&&t.input.value.trim());
+  for(const tier of releaseTiers){
+   const available=!pendingQuality&&w?.[tier.supported]===true&&s?.state==='live';
+   const staging=pendingQuality&&!!s&&s.state!=='live'&&w?.[tier.supported]===true;
+   tier.field.hidden=!available&&!staging;tier.button.hidden=!available;
+   tier.input.disabled=!(available||staging)||chapterWriting;tier.button.disabled=tier.input.disabled||!tier.input.value.trim();
+   tier.button.textContent=(s?.[tier.bound]===true?'بدّل باك ':'اربط ')+tier.label;
+  }
   releaseSummary.textContent=s?.state==='live'?'الفصل منشور'+(s.title?' · '+s.title:''):s?'الفصل مخفي لحد ما الباك والكفر يتراجعوا ويتنشر.':'';
  }
  function drawReleaseSlots(preferred=''){
@@ -158,7 +210,7 @@ async function admin(q){
   if(releaseLoading||chapterWriting)return;
   releaseLoading=true;releaseStatus.textContent='بنفحص أماكن الفصول…';syncRelease();
   try{
-   const priorBook=releaseBook.value,priorSlot=releaseSlot.value,result=await rpc('chapterReleases');
+   const priorBook=releaseBook.value,priorSlot=releaseSlot.value,result=await rpc(pendingQuality?'pendingChapterQuality':'chapterReleases');
    if(q!==epoch)return;
    releaseWorks=Array.isArray(result?.works)?result.works:[];
    releaseBook.replaceChildren();
@@ -169,12 +221,48 @@ async function admin(q){
   }catch(e){if(q===epoch)releaseStatus.textContent=releaseLabels[e.message]||labels.UNAVAILABLE}
   finally{releaseLoading=false;syncRelease()}
  }
- releaseBook.onchange=()=>{releasePack.value='';releaseStatus.textContent='';drawReleaseSlots()};
- releaseSlot.onchange=()=>{releasePack.value='';releaseStatus.textContent='';syncRelease()};
+ function clearQualityFields(){releasePack.value='';for(const tier of releaseTiers)tier.input.value='';}
+ releaseBook.onchange=()=>{clearQualityFields();releaseStatus.textContent='';drawReleaseSlots()};
+ releaseSlot.onchange=()=>{clearQualityFields();releaseStatus.textContent='';syncRelease()};
  releasePack.oninput=syncRelease;
+ for(const tier of releaseTiers){
+  tier.input.oninput=syncRelease;
+  tier.input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(savePending.hidden)void bindTier(tier);else void stageQuality();}});
+ }
+ async function stageQuality(){
+  const w=pickedBook(),s=pickedSlot();
+  if(!pendingQuality||chapterWriting||!w||!s||s.state==='live')return;
+  const payload={id:w.id,chapter:s.chapter};
+  for(const tier of releaseTiers){
+   const id=tier.input.value.trim();
+   if(w[tier.supported]===true&&id)payload[tier.mode==='ultra'?'reader4kFileId':'reader2kFileId']=id;
+  }
+  if(Object.keys(payload).length===2)return;
+  chapterWriting=true;syncRelease();releaseStatus.textContent='بنراجع الباكات قبل الحفظ…';
+  try{
+   const out=await rpc('savePendingChapterQuality',payload);
+   if(q!==epoch)return;
+   if(out?.state!=='staged'||out.id!==w.id||out.chapter!==s.chapter)throw Error('CONFLICT');
+   for(const tier of releaseTiers)tier.input.value='';
+   releaseStatus.textContent='الباكات اتحفظت. الفصل لسه مخفي.';a11(releaseStatus.textContent);
+  }catch(e){if(q===epoch)releaseStatus.textContent=releaseLabels[e.message]||labels.UNAVAILABLE}
+  finally{chapterWriting=false;syncRelease()}
+ }
+ async function bindTier(tier){
+  const w=pickedBook(),s=pickedSlot(),pack=tier.input.value.trim();
+  if(chapterWriting||!w||w[tier.supported]!==true||s?.state!=='live'||!pack)return;
+  chapterWriting=true;syncRelease();releaseStatus.textContent='بنراجع باك '+tier.label+'…';
+  try{
+   const out=await rpc('bindHighChapter',{id:w.id,chapter:s.chapter,pack,quality:tier.mode});
+   if(q!==epoch)return;
+   if(out?.state!=='live'||out.id!==w.id||Number(out.chapter)!==s.chapter||out[tier.bound]!==true)throw Error('CONFLICT');
+   s[tier.bound]=true;tier.input.value='';releaseStatus.textContent='الباك اتربط. باقي الجودات زي ما هي.';a11(releaseStatus.textContent);
+  }catch(e){if(q===epoch)releaseStatus.textContent=e.message==='MISSING'?'الباك أو بياناته مش جاهزين. باقي الجودات ما اتغيرتش.':releaseLabels[e.message]||labels.UNAVAILABLE}
+  finally{chapterWriting=false;syncRelease()}
+ }
  chapterForm.onsubmit=async e=>{
   e.preventDefault();const w=pickedBook(),s=pickedSlot(),pack=releasePack.value.trim();
-  if(chapterWriting||!w||!s||s.state==='live'||!pack)return;
+  if(pendingQuality||chapterWriting||!w||!s||s.state==='live'||!pack)return;
   chapterWriting=true;syncRelease();releaseStatus.textContent='بنراجع الباك والكفر قبل النشر…';
   try{
    const out=await rpc('publishChapter',{id:w.id,chapter:s.chapter,pack});
@@ -185,8 +273,8 @@ async function admin(q){
   }catch(e){if(q===epoch)releaseStatus.textContent=releaseLabels[e.message]||labels.UNAVAILABLE}
   finally{chapterWriting=false;syncRelease()}
  };
- add(chapterForm,formLabel('العمل',releaseBook),formLabel('الفصل',releaseSlot),releaseSummary,formLabel('لينك باك القراية',releasePack),releaseButton,releaseStatus);
- add(chapterRelease,n('h2',null,'نشر فصل سِلسو'),n('p','quiet','اختار العمل والفصل وحط لينك الباك. الكفر بيتربط من مكانه، والفصل مش بيظهر قبل ما يبقى جاهز.'),chapterForm);
+ add(chapterForm,formLabel('العمل',releaseBook),formLabel('الفصل',releaseSlot),releaseSummary,releaseQualityLabel('جودة أقل',releasePack,'1K'),releaseButton,...releaseTiers.flatMap(tier=>[tier.field,tier.button]),savePending,releaseStatus);
+ add(chapterRelease,n('h2',null,'نشر فصل سِلسو'),n('p','quiet','اختار العمل والفصل وحط لينك الباك. الكفر بيتربط من مكانه، والفصل مش بيظهر قبل ما يبقى جاهز.'),pendingMode,chapterForm);
  syncRelease();
  const panels=[readers,create,publication,chapterRelease];
  const switches=['القرّاء','إضافة قارئ','نشر الأعمال','نشر فصل سِلسو'].map((label,i)=>b(label,()=>show(i)));
