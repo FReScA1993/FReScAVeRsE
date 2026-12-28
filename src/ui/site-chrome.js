@@ -1,6 +1,7 @@
 (()=>{
  const bar=document.querySelector('body>header'),menu=$('#nav'),body=document.body;
  const readerSelector='#content>.document-inline .fv-novel-scroll,#content>.document-inline .document-field.manga-progressive';
+ const isTouchReaderDevice=/\b(?:iPhone|iPad|iPod|Android)\b/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const pos=source=>source===window?Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-document.documentElement.clientHeight)):
    Math.max(0,Math.min(source.scrollTop,source.scrollHeight-source.clientHeight));
  const state=new WeakMap(),reveal=()=>body.classList.remove('fv-nav-tucked');
@@ -10,7 +11,7 @@
   const delta=y-old.y;old.y=y;state.set(source,old);
   if(source!==window&&(source.dataset.fvPinching==='true'||(!old.intent||performance.now()-old.intent>1600))){old.dir=0;old.travel=0;return;}
   // A touch pan must not move the viewport under a zoomed novel page.
-  if(source!==window&&old.touch&&source.matches('.fv-novel-scroll')&&Number(source.closest('.fv-novel')?.dataset.zoom)>1){
+  if(source!==window&&old.touch&&isTouchReaderDevice&&source.matches('.fv-novel-scroll')&&Number(source.closest('.fv-novel')?.dataset.zoom)>1){
    old.dir=0;old.travel=0;return;
   }
   const inner=!!document.querySelector(readerSelector);
