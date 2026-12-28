@@ -50,7 +50,7 @@ function auth(note){
  add(x,add(gate,emblem,n('i','gate-horizon'),brand),add(box,title,intro,f,stage));
  const invitation=n('section','invitation-threshold');
  const copy=n('p');add(copy,n('strong',null,'كل حكاية وراها باب.'),n('span',null,'لو حابب تفتحه، البداية رسالة.'));
- const whatsapp=n('a','whatsapp-invite');whatsapp.href='https://wa.me/fresca_93';whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
+ const whatsapp=n('a','whatsapp-invite');whatsapp.href='https://wa.me/FReScAVeRsE';whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';
  /* Tabler Icons: brand-whatsapp (outline) — https://tabler.io/icons/icon/brand-whatsapp
 MIT License
 
