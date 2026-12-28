@@ -397,4 +397,6 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 .work-actions>.silso-action>.shape{width:100%}
 
 .silso-description{display:block;margin-top:3px;color:#c7d5e4;font:500 .75rem/1.45 var(--font)}
+.silso-action>.shape .brand-type-art,.silso-description>.brand-type-art{margin-inline:auto}
+.work-copy>small.quiet>.brand-type-art{height:1.1em}
 
