@@ -195,22 +195,23 @@ async function manga(id,q){
    payload:c.cover===true?{kind:'chapter',id,chapter:i}:null,onClick:()=>go('work/'+id+'/manga/'+i)});
   if(id==='master'&&i===1)a.dataset.coverFit='top';
   if(id==='master'&&i===2)a.dataset.coverFit='edge';
-  if(c.highQuality===true||c.ultraQuality===true){
+  {
    const actions=n('div','fv-silso-quality-actions');
    const option=(mode,label,locked)=>{
     const control=n('button','fv-silso-quality-button fv-silso-quality-'+mode);control.type='button';
-    const text=brandText(n('span','fv-silso-quality-label',label),label,silsoTierArt[mode]);control.append(text);
+    const text=brandText(n('span','fv-silso-quality-label',label),label,silsoTierArt[mode]);
+    text.style.setProperty('--fv-quality-glyph','url("'+silsoTierArt[mode]+'")');
+    control.append(text);
     if(locked){
      control.disabled=true;control.setAttribute('aria-label',label+'، مقفولة');
     }else control.addEventListener('click',()=>go('work/'+id+'/manga/'+i,true,'',mode));
     return control;
    };
-   if(c.highQuality===true)actions.append(option('high','جودة عالية',c.highQualityLocked===true));
-   if(c.ultraQuality===true)actions.append(option('ultra','جودة خارقة',c.ultraQualityLocked===true));
-   const wrapper=n('div','fv-silso-quality-card');
-   if(id==='mahwoos'){wrapper.classList.add('fv-silso-quality-inset');wrapper.dataset.tierRows=String(actions.childElementCount);}
+   actions.append(option('high','جودة عالية',c.highQuality!==true||c.highQualityLocked===true));
+   actions.append(option('ultra','جودة خارقة',c.ultraQuality!==true||c.ultraQualityLocked===true));
+   const wrapper=n('div','fv-silso-quality-card fv-silso-quality-inset');
    wrapper.append(a,actions);g.append(wrapper);
-  }else g.append(a);
+  }
   const warm=()=>{if(q===epoch&&session&&owner)privateDocument({id,kind:'manga',chapter:i}).catch(()=>{})};
   a.addEventListener('pointerenter',warm,{once:true,passive:true});a.addEventListener('focus',warm,{once:true});
  }
