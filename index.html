@@ -710,11 +710,22 @@ function loadFontsLater(){
  }};
  if(window.requestIdleCallback)requestIdleCallback(task,{timeout:2200});else setTimeout(task,1200);
 }
+// Approved pre-rendered Master lettering is scoped by work, chapter and title.
+const masterChapterTitleArt=Object.freeze([
+ null,'الشفرة الأولى','ثمن الوجود','الاسم الذي لا يموت','البطل الذي لم يره أحد',
+ 'مسرح العرائس','أول ضحية حقيقية','المتغير البشري','التنفيذ الحرفي',
+ 'التحذير الأخير','إسكات العالم','العدوى','البرج العاجي'
+]);
 function display(label,key,id='',tag='h1'){
  const h=n(tag,null,label);
  if(!session)return h;
  const workArt=workType[key.startsWith('work-')?key.slice(5):''];if(workArt)return brandText(h,label,'type-title-'+workArt+'.webp');
- const chapterArt=Number(/^ch-(\d+)$/.exec(key)?.[1]||0);if(chapterArt>0&&chapterArt<=12)return brandText(h,label,'type-title-'+chapterArt+'.webp');
+ const chapterKey=/^ch-(\d+)$/.exec(key);
+ if(chapterKey){
+  const chapter=Number(chapterKey[1]);
+  return id==='master'&&masterChapterTitleArt[chapter]===label
+   ?brandText(h,label,'type-title-'+chapter+'.webp'):h;
+ }
  asset('type-'+key+'.png',id).then(src=>{
   const hidden=n('span','sr',label),im=n('img','type-art');im.src=src;im.alt='';h.replaceChildren(hidden,im);
  }).catch(()=>{});
