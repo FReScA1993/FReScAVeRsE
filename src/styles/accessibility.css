@@ -24,3 +24,13 @@
 .fv-silso-chooser-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .fv-silso-chooser-item{display:block;width:100%;min-height:40px;text-align:start;padding:6px 8px;color:inherit;background:#132234;border:1px solid #30465c;border-radius:6px;font:inherit;cursor:pointer}
 .fv-silso-chooser-item[aria-current=page]{border-color:#8fc4ff;background:#192d45}
+
+.fv-silso-quality-card>.cover-card{width:100%}
+.fv-silso-quality-actions{display:grid;gap:6px;margin-top:6px}
+.fv-silso-quality-button{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;padding:4px 8px;color:#f0f7ff;font:600 .9rem var(--font);background:#1a4a78;border:1px solid #4385c2;border-radius:6px;cursor:pointer;touch-action:manipulation}
+.fv-silso-quality-ultra{background:#483360;border-color:#9170b3}
+.fv-silso-quality-label>.brand-type-art{height:1.1em;width:auto}
+.fv-silso-quality-button:disabled{opacity:.8;color:#d9e4ee;background:#26384a;border-color:#53718e;cursor:default}
+.fv-silso-quality-ultra:disabled{background:#3d324d;border-color:#765b8e}
+.fv-silso-quality-button:disabled .brand-type-art{opacity:.82}
+.fv-release-folder-help{display:block;margin-block-start:3px;font-family:var(--font)}
