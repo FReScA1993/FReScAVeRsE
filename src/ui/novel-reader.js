@@ -29,7 +29,8 @@ async function mountFrescaNovel({
   b.addEventListener('click',fn,{signal:s});tools.append(b);return b;
  });
  const onIPad=/\biPad\b/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- const minZoom=onIPad ? 0.35 : 1;
+ const handheld=onIPad||/\b(?:iPhone|iPod|Android)\b/i.test(navigator.userAgent);
+ const minZoom=handheld ? 0.20 : 1,maxZoom=handheld ? 3 : 2.5;
  let task,doc,IO,RO,paintFrame=0,generation=0,zoom=1,base=0,firstView,lib,fatalError=null,closed=false,current=0,previousRenderWidth=0;
  const theme=make('button','fv-novel-theme fv-novel-icon');theme.type='button';theme.disabled=true;
  const themeKey='fresca-novel-paper-v1';
@@ -162,7 +163,9 @@ async function mountFrescaNovel({
    const raw=page.getViewport({scale:1});const view=page.getViewport({scale:sh.clientWidth/raw.width});
    sh.style.setProperty('--paper-ratio',String(raw.width/raw.height));
    layer.style.setProperty('--total-scale-factor',String(view.scale));layer.style.setProperty('--scale-round-x','1px');layer.style.setProperty('--scale-round-y','1px');
-   const dpr=Math.max(1,Math.min(devicePixelRatio||1,2,Math.sqrt(6e6/(view.width*view.height))));
+   const dpr=handheld?
+    Math.min(devicePixelRatio||1,2,Math.sqrt(5.99e6/(view.width*view.height)),4095/Math.max(view.width,view.height)):
+    Math.max(1,Math.min(devicePixelRatio||1,2,Math.sqrt(6e6/(view.width*view.height))));
    cv.width=Math.ceil(view.width*dpr);cv.height=Math.ceil(view.height*dpr);
    const ctx=cv.getContext('2d',{alpha:false});if(!ctx)throw Error('canvas unavailable');
    st.canvasJob=page.render({canvas:cv,canvasContext:ctx,viewport:view,transform:dpr===1?null:[dpr,0,0,dpr,0,0],background:'#fff'});
@@ -214,7 +217,7 @@ async function mountFrescaNovel({
  }
  function setZoom(v){
   if(!doc||fatalError)return;finishMarkReturn(false);
-  zoom=Math.max(minZoom,Math.min(2.5,v));reader.dataset.zoom=String(zoom.toFixed(2));buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=2.5;
+  zoom=Math.max(minZoom,Math.min(maxZoom,v));reader.dataset.zoom=String(zoom.toFixed(2));buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=maxZoom;
   buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size();
   status.textContent='تكبير '+Math.round(zoom*100)+'٪';
  }
@@ -227,13 +230,13 @@ async function mountFrescaNovel({
  number.addEventListener('change',jump,{signal:s});scroll.addEventListener('scroll',()=>{pinMarkReturn();queuePosition()},{passive:true,signal:s});
  fvReaderPinch(scroll,()=>zoom,(value,x,y)=>{
    if(!doc||!firstView||fatalError)return;
-   const next=Math.max(minZoom,Math.min(2.5,value));
+   const next=Math.max(minZoom,Math.min(maxZoom,value));
    if(Math.abs(next-zoom)<.005)return;
    fvScaleAround(scroll,sheets,x,y,()=>{
     zoom=next;reader.dataset.zoom=String(zoom.toFixed(2));
     stack.style.setProperty('--page-width',Math.round(fit()*zoom)+'px');
    });
- },()=>{if(doc&&!fatalError){buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=2.5;buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size(false);queuePosition();}},s);
+ },()=>{if(doc&&!fatalError){buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=maxZoom;buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size(false);queuePosition();}},s);
  scroll.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.target!==scroll)return;if(e.key==='+'||e.key==='='){e.preventDefault();setZoom(zoom*1.22);}else if(e.key==='-'){e.preventDefault();setZoom(zoom/1.22);}else if(e.key==='0'){e.preventDefault();setZoom(1);}},{signal:s});
  try{
   const [module,src]=await Promise.all([import(pdfModule),getBytes(s)]);if(!open())return cleanup;

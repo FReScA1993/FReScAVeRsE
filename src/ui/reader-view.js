@@ -5,7 +5,7 @@ async function reader(id,kind,chapter,q){
  const area=n('div','document-field');
  add(stage,mast,area);mast.append(back);
  let timer,finished=false,blobSrc;const ctl=new AbortController();
- if(kind==='manga')fvMangaPinch(area,ctl.signal);
+ if(kind==='manga')fvMangaPinch(area,ctl.signal,mast);
  cleanup=()=>{finished=true;ctl.abort();clearInterval(timer);area.replaceChildren();if(blobSrc)URL.revokeObjectURL(blobSrc)};
  try{
   if(kind==='manga'&&usesPackedManga(id,p.chapter)){

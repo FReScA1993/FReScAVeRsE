@@ -93,18 +93,48 @@ function fvScaleAround(scroll,els,x,y,apply){
   scroll.scrollTop+=next.top+clamp((y-old.top)/old.height)*next.height-y;
  }
 }
-function fvMangaPinch(area,signal){
- let scale=1;
- fvReaderPinch(area,()=>scale,(value,x,y)=>{
+function fvMangaPinch(area,signal,mast){
+ const ipad=/\biPad\b/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const handheld=ipad||/\b(?:iPhone|iPod|Android)\b/i.test(navigator.userAgent);
+ const min=handheld?0.20:1,max=handheld?2:2.5;
+ let scale=1,controls,minus,plus,areaWidth=area.clientWidth;
+ if(ipad)area.classList.add('fv-silso-ipad');
+ const base=()=>ipad?area.clientWidth:Math.min(area.clientWidth,950);
+ const resizeStack=stack=>{
+  if(scale===1)stack.style.removeProperty('--fv-pinch-width');
+  else stack.style.setProperty('--fv-pinch-width',Math.round(base()*scale)+'px');
+ };
+ const sync=()=>{
+  area.dataset.zoom=String(scale.toFixed(2));
+  if(controls){minus.disabled=scale<=min;plus.disabled=scale>=max;}
+ };
+ const change=(value,x,y)=>{
   const stack=area.querySelector('.manga-page-stack');if(!stack)return;
-  const next=Math.max(1,Math.min(2.5,value));
-  if(Math.abs(next-scale)<.005)return;
-  fvScaleAround(area,stack.children,x,y,()=>{
-   scale=next;area.dataset.zoom=String(next.toFixed(2));
-   if(next===1)stack.style.removeProperty('--fv-pinch-width');
-   else stack.style.setProperty('--fv-pinch-width',Math.round(Math.min(area.clientWidth,950)*scale)+'px');
-  });
- },null,signal);
+  const next=Math.max(min,Math.min(max,value));
+  if(Math.abs(next-scale)<.005&&next!==min&&next!==max&&next!==1)return;
+  if(next===scale)return;
+  fvScaleAround(area,stack.children,x,y,()=>{scale=next;sync();resizeStack(stack);});
+ };
+ if(handheld){
+  controls=n('div','fv-silso-zoom');
+  controls.setAttribute('role','group');controls.setAttribute('aria-label','تكبير السِلسو');
+  const button=(text,label,fn)=>{
+   const el=n('button',null,text);el.type='button';el.title=label;el.setAttribute('aria-label',label);
+   el.addEventListener('click',fn,{signal});controls.append(el);return el;
+  };
+  minus=button('−','تصغير صفحة السِلسو',()=>change(scale/1.22));
+  button('⇔','عرض السِلسو بعرض الشاشة',()=>change(1));
+  plus=button('+','تكبير صفحة السِلسو',()=>change(scale*1.22));
+  mast.append(controls);sync();
+  if(window.ResizeObserver){
+   const ro=new ResizeObserver(()=>{
+    const w=area.clientWidth;if(w===areaWidth)return;areaWidth=w;
+    const stack=area.querySelector('.manga-page-stack');
+    if(stack&&scale!==1)fvScaleAround(area,stack.children,undefined,undefined,()=>resizeStack(stack));
+   });ro.observe(area);signal.addEventListener('abort',()=>ro.disconnect(),{once:true});
+  }
+ }
+ fvReaderPinch(area,()=>scale,change,null,signal);
 }
 const PACKED_READER=(()=>{function good(n){return Number.isSafeInteger(n)}
 function dataOf(s){if(typeof s!=='string'||s.length>8000000)throw Error('INVALID');if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
