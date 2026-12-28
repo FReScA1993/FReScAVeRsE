@@ -10,8 +10,8 @@
   const y=pos(source),old=state.get(source)||{y:source===window?y:0,dir:0,travel:0,intent:0};
   const delta=y-old.y;old.y=y;state.set(source,old);
   if(source!==window&&(source.dataset.fvPinching==='true'||(!old.intent||performance.now()-old.intent>1600))){old.dir=0;old.travel=0;return;}
-  // A touch pan must not move the viewport under a zoomed novel page.
-  if(source!==window&&old.touch&&isTouchReaderDevice&&source.matches('.fv-novel-scroll')&&Number(source.closest('.fv-novel')?.dataset.zoom)>1){
+  // A touch pan must not move the viewport under a zoomed reader page.
+  if(source!==window&&old.touch&&isTouchReaderDevice&&Number(source.matches('.fv-novel-scroll')?source.closest('.fv-novel')?.dataset.zoom:source.dataset.zoom)>1){
    old.dir=0;old.travel=0;return;
   }
   const inner=!!document.querySelector(readerSelector);
