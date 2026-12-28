@@ -437,6 +437,13 @@ body>#nav{position:fixed;max-height:calc(100vh - 72px);max-height:calc(100dvh - 
 .manga-page-stack{width:var(--fv-pinch-width,min(100%,950px));margin-inline:auto;display:grid;gap:12px;min-width:0}
 .manga-page-slot{background:#161f2c;overflow:hidden;width:100%}
 .manga-page-slot canvas{display:block;width:100%;height:auto}
+
+.fv-silso-ipad>.manga-page-stack{width:var(--fv-pinch-width,100%)}
+.fv-silso-zoom{display:none}
+.document-mast:has(+.manga-progressive)>.fv-silso-zoom{display:flex;flex:none;gap:2px;direction:ltr}
+.fv-silso-zoom button{min-width:34px;min-height:36px;padding:0;color:inherit;background:#111f2f;border:1px solid #26374a;border-radius:6px;font:600 1rem system-ui,sans-serif;touch-action:manipulation}
+.fv-silso-zoom button:disabled{opacity:.5}
+.document-mast:has(+.manga-progressive):has(>.fv-silso-zoom) h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style><style id="fv-novel-ui-css">.fv-novel{--reader-ink:#e9f0f7;--reader-soft:#a7b8c9;--reader-line:#26374a;display:flex;flex-direction:column;min-inline-size:0;block-size:100%;background:#09121f;color:var(--reader-ink);direction:rtl;font-family:system-ui,sans-serif;position:relative}
 .fv-novel-header{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center;justify-content:space-between;background:#0d1826;border-block-end:1px solid var(--reader-line);padding:.55rem clamp(.7rem,3vw,1.4rem);min-block-size:2.9rem}
 .fv-novel-title{margin:0;font-size:clamp(.95rem,2.3vw,1.17rem);line-height:1.3;min-inline-size:0;overflow-wrap:anywhere;color:#eff6ff}
@@ -1700,18 +1707,48 @@ function fvScaleAround(scroll,els,x,y,apply){
   scroll.scrollTop+=next.top+clamp((y-old.top)/old.height)*next.height-y;
  }
 }
-function fvMangaPinch(area,signal){
- let scale=1;
- fvReaderPinch(area,()=>scale,(value,x,y)=>{
+function fvMangaPinch(area,signal,mast){
+ const ipad=/\biPad\b/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const handheld=ipad||/\b(?:iPhone|iPod|Android)\b/i.test(navigator.userAgent);
+ const min=handheld?0.20:1,max=handheld?2:2.5;
+ let scale=1,controls,minus,plus,areaWidth=area.clientWidth;
+ if(ipad)area.classList.add('fv-silso-ipad');
+ const base=()=>ipad?area.clientWidth:Math.min(area.clientWidth,950);
+ const resizeStack=stack=>{
+  if(scale===1)stack.style.removeProperty('--fv-pinch-width');
+  else stack.style.setProperty('--fv-pinch-width',Math.round(base()*scale)+'px');
+ };
+ const sync=()=>{
+  area.dataset.zoom=String(scale.toFixed(2));
+  if(controls){minus.disabled=scale<=min;plus.disabled=scale>=max;}
+ };
+ const change=(value,x,y)=>{
   const stack=area.querySelector('.manga-page-stack');if(!stack)return;
-  const next=Math.max(1,Math.min(2.5,value));
-  if(Math.abs(next-scale)<.005)return;
-  fvScaleAround(area,stack.children,x,y,()=>{
-   scale=next;area.dataset.zoom=String(next.toFixed(2));
-   if(next===1)stack.style.removeProperty('--fv-pinch-width');
-   else stack.style.setProperty('--fv-pinch-width',Math.round(Math.min(area.clientWidth,950)*scale)+'px');
-  });
- },null,signal);
+  const next=Math.max(min,Math.min(max,value));
+  if(Math.abs(next-scale)<.005&&next!==min&&next!==max&&next!==1)return;
+  if(next===scale)return;
+  fvScaleAround(area,stack.children,x,y,()=>{scale=next;sync();resizeStack(stack);});
+ };
+ if(handheld){
+  controls=n('div','fv-silso-zoom');
+  controls.setAttribute('role','group');controls.setAttribute('aria-label','تكبير السِلسو');
+  const button=(text,label,fn)=>{
+   const el=n('button',null,text);el.type='button';el.title=label;el.setAttribute('aria-label',label);
+   el.addEventListener('click',fn,{signal});controls.append(el);return el;
+  };
+  minus=button('−','تصغير صفحة السِلسو',()=>change(scale/1.22));
+  button('⇔','عرض السِلسو بعرض الشاشة',()=>change(1));
+  plus=button('+','تكبير صفحة السِلسو',()=>change(scale*1.22));
+  mast.append(controls);sync();
+  if(window.ResizeObserver){
+   const ro=new ResizeObserver(()=>{
+    const w=area.clientWidth;if(w===areaWidth)return;areaWidth=w;
+    const stack=area.querySelector('.manga-page-stack');
+    if(stack&&scale!==1)fvScaleAround(area,stack.children,undefined,undefined,()=>resizeStack(stack));
+   });ro.observe(area);signal.addEventListener('abort',()=>ro.disconnect(),{once:true});
+  }
+ }
+ fvReaderPinch(area,()=>scale,change,null,signal);
 }
 const PACKED_READER=(()=>{function good(n){return Number.isSafeInteger(n)}
 function dataOf(s){if(typeof s!=='string'||s.length>8000000)throw Error('INVALID');if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
@@ -1802,7 +1839,8 @@ async function mountFrescaNovel({
   b.addEventListener('click',fn,{signal:s});tools.append(b);return b;
  });
  const onIPad=/\biPad\b/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- const minZoom=onIPad ? 0.35 : 1;
+ const handheld=onIPad||/\b(?:iPhone|iPod|Android)\b/i.test(navigator.userAgent);
+ const minZoom=handheld ? 0.20 : 1,maxZoom=handheld ? 3 : 2.5;
  let task,doc,IO,RO,paintFrame=0,generation=0,zoom=1,base=0,firstView,lib,fatalError=null,closed=false,current=0,previousRenderWidth=0;
  const theme=make('button','fv-novel-theme fv-novel-icon');theme.type='button';theme.disabled=true;
  const themeKey='fresca-novel-paper-v1';
@@ -1935,7 +1973,9 @@ async function mountFrescaNovel({
    const raw=page.getViewport({scale:1});const view=page.getViewport({scale:sh.clientWidth/raw.width});
    sh.style.setProperty('--paper-ratio',String(raw.width/raw.height));
    layer.style.setProperty('--total-scale-factor',String(view.scale));layer.style.setProperty('--scale-round-x','1px');layer.style.setProperty('--scale-round-y','1px');
-   const dpr=Math.max(1,Math.min(devicePixelRatio||1,2,Math.sqrt(6e6/(view.width*view.height))));
+   const dpr=handheld?
+    Math.min(devicePixelRatio||1,2,Math.sqrt(5.99e6/(view.width*view.height)),4095/Math.max(view.width,view.height)):
+    Math.max(1,Math.min(devicePixelRatio||1,2,Math.sqrt(6e6/(view.width*view.height))));
    cv.width=Math.ceil(view.width*dpr);cv.height=Math.ceil(view.height*dpr);
    const ctx=cv.getContext('2d',{alpha:false});if(!ctx)throw Error('canvas unavailable');
    st.canvasJob=page.render({canvas:cv,canvasContext:ctx,viewport:view,transform:dpr===1?null:[dpr,0,0,dpr,0,0],background:'#fff'});
@@ -1987,7 +2027,7 @@ async function mountFrescaNovel({
  }
  function setZoom(v){
   if(!doc||fatalError)return;finishMarkReturn(false);
-  zoom=Math.max(minZoom,Math.min(2.5,v));reader.dataset.zoom=String(zoom.toFixed(2));buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=2.5;
+  zoom=Math.max(minZoom,Math.min(maxZoom,v));reader.dataset.zoom=String(zoom.toFixed(2));buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=maxZoom;
   buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size();
   status.textContent='تكبير '+Math.round(zoom*100)+'٪';
  }
@@ -2000,13 +2040,13 @@ async function mountFrescaNovel({
  number.addEventListener('change',jump,{signal:s});scroll.addEventListener('scroll',()=>{pinMarkReturn();queuePosition()},{passive:true,signal:s});
  fvReaderPinch(scroll,()=>zoom,(value,x,y)=>{
    if(!doc||!firstView||fatalError)return;
-   const next=Math.max(minZoom,Math.min(2.5,value));
+   const next=Math.max(minZoom,Math.min(maxZoom,value));
    if(Math.abs(next-zoom)<.005)return;
    fvScaleAround(scroll,sheets,x,y,()=>{
     zoom=next;reader.dataset.zoom=String(zoom.toFixed(2));
     stack.style.setProperty('--page-width',Math.round(fit()*zoom)+'px');
    });
- },()=>{if(doc&&!fatalError){buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=2.5;buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size(false);queuePosition();}},s);
+ },()=>{if(doc&&!fatalError){buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=maxZoom;buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size(false);queuePosition();}},s);
  scroll.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.target!==scroll)return;if(e.key==='+'||e.key==='='){e.preventDefault();setZoom(zoom*1.22);}else if(e.key==='-'){e.preventDefault();setZoom(zoom/1.22);}else if(e.key==='0'){e.preventDefault();setZoom(1);}},{signal:s});
  try{
   const [module,src]=await Promise.all([import(pdfModule),getBytes(s)]);if(!open())return cleanup;
@@ -2037,7 +2077,7 @@ async function reader(id,kind,chapter,q){
  const area=n('div','document-field');
  add(stage,mast,area);mast.append(back);
  let timer,finished=false,blobSrc;const ctl=new AbortController();
- if(kind==='manga')fvMangaPinch(area,ctl.signal);
+ if(kind==='manga')fvMangaPinch(area,ctl.signal,mast);
  cleanup=()=>{finished=true;ctl.abort();clearInterval(timer);area.replaceChildren();if(blobSrc)URL.revokeObjectURL(blobSrc)};
  try{
   if(kind==='manga'&&usesPackedManga(id,p.chapter)){
@@ -2349,8 +2389,8 @@ async function admin(q){
   const y=pos(source),old=state.get(source)||{y:source===window?y:0,dir:0,travel:0,intent:0};
   const delta=y-old.y;old.y=y;state.set(source,old);
   if(source!==window&&(source.dataset.fvPinching==='true'||(!old.intent||performance.now()-old.intent>1600))){old.dir=0;old.travel=0;return;}
-  // A touch pan must not move the viewport under a zoomed novel page.
-  if(source!==window&&old.touch&&isTouchReaderDevice&&source.matches('.fv-novel-scroll')&&Number(source.closest('.fv-novel')?.dataset.zoom)>1){
+  // A touch pan must not move the viewport under a zoomed reader page.
+  if(source!==window&&old.touch&&isTouchReaderDevice&&Number(source.matches('.fv-novel-scroll')?source.closest('.fv-novel')?.dataset.zoom:source.dataset.zoom)>1){
    old.dir=0;old.travel=0;return;
   }
   const inner=!!document.querySelector(readerSelector);
