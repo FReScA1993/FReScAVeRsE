@@ -35,7 +35,7 @@ async function work(id,q){
 const workType={master:995,hunter:996,ghoul:997,mahwoos:998};
 function brandText(target,label,art){
  if(!art)return target;
- const im=n('img','brand-type-art');im.src='/FReScAVeRsE/'+art;im.alt='';im.decoding='async';
+ const im=n('img','brand-type-art');im.src=art.startsWith('data:image/webp;base64,')?art:'/FReScAVeRsE/'+art;im.alt='';im.decoding='async';
  im.decode().then(()=>{target.replaceChildren(n('span','sr',label),im)}).catch(()=>{});
  return target;
 }
@@ -164,7 +164,7 @@ function coverShelf(q,primed=null,ordered=false){
   else primed.ready.then(async data=>{if(!valid())return;if(!await render(x,data?.[first]))enqueue()}).catch(enqueue);
  };
 }
-function coverCard({className,title,ordinal='',enabled=true,payload=null,onClick,observe,artNumber=0}){
+function coverCard({className,title,ordinal='',enabled=true,payload=null,onClick,observe,artNumber=0,titleArt=artNumber?'type-title-'+artNumber+'.webp':''}){
  const card=b('',onClick,className+' cover-card');card.disabled=!enabled;
  const img=n('span','cover-face');img.setAttribute('aria-hidden','true');
  add(img,add(n('span','cover-placeholder'),
@@ -172,7 +172,7 @@ function coverCard({className,title,ordinal='',enabled=true,payload=null,onClick
   n('span',null,enabled?(ordinal?'غلاف الفصل':'ملصق العمل'):'العمل غير متاح')));
  const bar=n('span','cover-strip');
  if(ordinal)bar.append(brandText(n('span','cover-ordinal',ordinal),ordinal,artNumber>0&&artNumber<100?'type-ordinal-'+artNumber+'.webp':''));
- bar.append(brandText(n('span','cover-name',title),title,artNumber?'type-title-'+artNumber+'.webp':''));
+ bar.append(brandText(n('span','cover-name',title),title,titleArt));
  if(!enabled)bar.append(n('span','cover-status','مش مسموح بفتحه'));
  add(card,img,bar);
  if(enabled&&payload)observe(img,payload);
@@ -187,7 +187,7 @@ async function manga(id,q){
  const g=n('div','chapter-grid cover-shelf'),observe=coverShelf(q,primed,true);
  for(const c of [...w.manga].sort((a,b)=>Number(a.number)-Number(b.number))){
   const i=Number(c.number);if(!Number.isSafeInteger(i)||i<1||i>999)continue;
-  const a=coverCard({className:'chapter',title:c.title,ordinal:'الفصل '+(chapterOrdinal[i]||coverNumerals.format(i)),observe,artNumber:id==='master'&&i<=12?i:0,
+  const a=coverCard({className:'chapter',title:c.title,ordinal:'الفصل '+(chapterOrdinal[i]||coverNumerals.format(i)),observe,artNumber:id==='master'&&i<=12?i:0,titleArt:chapterTitleArt(id,i,c.title),
    payload:c.cover===true?{kind:'chapter',id,chapter:i}:null,onClick:()=>go('work/'+id+'/manga/'+i)});
   if(id==='master'&&i===1)a.dataset.coverFit='top';
   if(id==='master'&&i===2)a.dataset.coverFit='edge';
