@@ -1,6 +1,6 @@
 // Opt-in transport capabilities. The server still authenticates every read.
 // Add a title only after its matching transport and artwork are ready.
-const FV_PACKED_MANGA = new Map([['master', 12]]);
+const FV_PACKED_MANGA = new Map([['master', 12], ['mahwoos', 1]]);
 const FV_CANVAS_NOVELS = new Set(['master', 'hunter', 'ghoul', 'mahwoos']);
 
 function usesPackedManga(id, chapter) {
