@@ -34,3 +34,12 @@
 .fv-silso-quality-ultra:disabled{background:#3d324d;border-color:#765b8e}
 .fv-silso-quality-button:disabled .brand-type-art{opacity:.82}
 .fv-release-folder-help{display:block;margin-block-start:3px;font-family:var(--font)}
+
+.fv-silso-quality-card.fv-silso-quality-inset{position:relative;display:grid;min-width:0;--fv-tier-space:56px}
+.fv-silso-quality-inset[data-tier-rows="2"]{--fv-tier-space:104px}
+.fv-silso-quality-inset>.cover-card:hover:not(:disabled){transform:none;z-index:auto}
+.fv-silso-quality-inset .cover-face img,.fv-silso-quality-inset .cover-face .cover-placeholder{height:calc(100% - var(--fv-tier-space))}
+.fv-silso-quality-inset .cover-strip{transform:translateY(calc(-1 * var(--fv-tier-space)));background:#101d2c}
+.fv-silso-quality-inset>.fv-silso-quality-actions{position:absolute;inset-inline:7px;inset-block-end:7px;gap:4px;margin:0;z-index:2}
+.fv-silso-quality-inset .fv-silso-quality-button{min-height:44px}
+.reader-quality-suffix{display:inline-block;font-size:.86em;color:#a7cefa;white-space:nowrap}
