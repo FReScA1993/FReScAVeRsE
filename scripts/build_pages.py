@@ -21,6 +21,9 @@ for phase,works in registry.items():
     assert re.fullmatch(r'phase-[a-z0-9-]{1,30}',phase) and isinstance(works,dict)
     for work,chapters in works.items():
         assert re.fullmatch(r'[a-z][a-z0-9-]{1,47}',work) and work not in routes and work not in phases
+        if isinstance(chapters,dict):
+            assert set(chapters)=={'chapterSlots'} and type(chapters['chapterSlots']) is int and 1<=chapters['chapterSlots']<=999
+            chapters=list(range(1,chapters['chapterSlots']+1))
         assert isinstance(chapters,list) and all(type(n) is int and 1<=n<=999 for n in chapters) and len(chapters)==len(set(chapters))
         phases[work]=phase
         routes.update((work,work+'/novel',work+'/manga',phase+'/'+work,phase+'/novel/'+work,phase+'/manga/'+work))
