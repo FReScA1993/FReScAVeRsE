@@ -207,7 +207,9 @@ async function manga(id,q){
    };
    if(c.highQuality===true)actions.append(option('high','جودة عالية',c.highQualityLocked===true));
    if(c.ultraQuality===true)actions.append(option('ultra','جودة خارقة',c.ultraQualityLocked===true));
-   const wrapper=n('div','fv-silso-quality-card');wrapper.append(a,actions);g.append(wrapper);
+   const wrapper=n('div','fv-silso-quality-card');
+   if(id==='mahwoos'){wrapper.classList.add('fv-silso-quality-inset');wrapper.dataset.tierRows=String(actions.childElementCount);}
+   wrapper.append(a,actions);g.append(wrapper);
   }else g.append(a);
   const warm=()=>{if(q===epoch&&session&&owner)privateDocument({id,kind:'manga',chapter:i}).catch(()=>{})};
   a.addEventListener('pointerenter',warm,{once:true,passive:true});a.addEventListener('focus',warm,{once:true});
