@@ -3,3 +3,10 @@
 .manga-page-stack{width:var(--fv-pinch-width,min(100%,950px));margin-inline:auto;display:grid;gap:12px;min-width:0}
 .manga-page-slot{background:#161f2c;overflow:hidden;width:100%}
 .manga-page-slot canvas{display:block;width:100%;height:auto}
+
+.fv-silso-ipad>.manga-page-stack{width:var(--fv-pinch-width,100%)}
+.fv-silso-zoom{display:none}
+.document-mast:has(+.manga-progressive)>.fv-silso-zoom{display:flex;flex:none;gap:2px;direction:ltr}
+.fv-silso-zoom button{min-width:34px;min-height:36px;padding:0;color:inherit;background:#111f2f;border:1px solid #26374a;border-radius:6px;font:600 1rem system-ui,sans-serif;touch-action:manipulation}
+.fv-silso-zoom button:disabled{opacity:.5}
+.document-mast:has(+.manga-progressive):has(>.fv-silso-zoom) h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
