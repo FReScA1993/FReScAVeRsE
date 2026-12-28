@@ -93,10 +93,11 @@ function fvScaleAround(scroll,els,x,y,apply){
   scroll.scrollTop+=next.top+clamp((y-old.top)/old.height)*next.height-y;
  }
 }
-function fvMangaPinch(area,signal,mast){
+const silsoPremiumZoomMax={high:5,ultra:10};
+function fvMangaPinch(area,signal,mast,quality=''){
  const ipad=/\biPad\b/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const handheld=ipad||/\b(?:iPhone|iPod|Android)\b/i.test(navigator.userAgent);
- const min=handheld?0.20:1,max=handheld?2:2.5;
+ const min=handheld?0.20:1,max=silsoPremiumZoomMax[quality]||(handheld?2:2.5);
  let scale=1,controls,minus,plus,areaWidth=area.clientWidth;
  if(ipad)area.classList.add('fv-silso-ipad');
  const base=()=>ipad?area.clientWidth:Math.min(area.clientWidth,950);

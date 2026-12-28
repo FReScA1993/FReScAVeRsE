@@ -65,17 +65,18 @@ function resumePlace(r,point){
 }
 function clean(){stopReturnSettle();cleanup();cleanup=()=>{}}
 
-function go(r,push=true,anchor=push?'':location.hash){
+function go(r,push=true,anchor=push?'':location.hash,quality=''){
  r=requestedView(r);
+ const mode=push?silsoQualityMode(r,quality):silsoQualityFromUrl(r);
  const target=r==='library'&&/^#phase-[a-z0-9-]{1,30}$/.test(anchor)?anchor:'';
  rememberPlace(route);const returning=returnPoints.get(r);routeReady=null;
  clean();route=r;pending=r;const tick=++epoch;
  $('#nav').hidden=true;$('#menuBtn').setAttribute('aria-expanded','false');window.dispatchEvent(new Event('fv:nav-reset'));
- if(push){const href=routePath(r)+target;if(location.pathname+location.search+location.hash!==href)history.pushState(null,'',href)}
+ if(push){const href=routePath(r)+(mode?'?quality='+mode:'')+target;if(location.pathname+location.search+location.hash!==href)history.pushState(null,'',href)}
  if(!returning)window.scrollTo({top:0,behavior:'instant'});
  if(!session){auth();return}
  const parts=r.split('/'), id=parts[1];
- const done=parts[0]==='work'?(parts.length===2?work(id,tick):parts[2]==='manga'&&parts.length===3?manga(id,tick):reader(id,parts[2],parts[3],tick)):
+ const done=parts[0]==='work'?(parts.length===2?work(id,tick):parts[2]==='manga'&&parts.length===3?manga(id,tick):reader(id,parts[2],parts[3],tick,mode)):
  r==='admin'?admin(tick):r==='library'?library(tick):r==='about'?about():home(tick);
  Promise.resolve(done).then(()=>{
   if(tick!==epoch||!session)return;

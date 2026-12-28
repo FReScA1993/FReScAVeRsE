@@ -37,8 +37,15 @@ function routeFromUrl(url){
  }
  return requestedView('work/'+clean);
 }
+function silsoQualityMode(view,mode){
+ return /^work\/[^/]+\/manga\/\d+$/.test(view)&&['high','ultra'].includes(mode)?mode:'';
+}
+function silsoQualityFromUrl(view,source=new URL(location.href)){
+ return silsoQualityMode(view,source.searchParams.get('quality'));
+}
 function canonicalize(view,source=new URL(location.href)){
- const target=routePath(view)+source.hash;
+ const quality=silsoQualityFromUrl(view,source);
+ const target=routePath(view)+(quality?'?quality='+quality:'')+source.hash;
  if(location.pathname+location.search+location.hash!==target)history.replaceState(history.state,'',target);
 }
 function fromLocation(v){go(requestedView(v),false)}
