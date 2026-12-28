@@ -61,7 +61,7 @@ async function admin(q){
  const editBox=n('section','panel reader-admin-edit'),editHead=n('h2'),editIdentity=n('p','quiet'),editActions=n('div','controls');
  editBox.hidden=true; editIdentity.dir='ltr';
  const qualityEditor=n('form','adminform'),qualityMax=n('select'),qualitySave=submit('احفظ الجودة'),qualityNote=n('p','quiet','الجودة دي بتتطبق بس على الأعمال المسموح للقارئ يفتحها.'),qualityStatus=n('p','status');
- qualityMax.name='maxQuality';qualityStatus.setAttribute('role','status');
+ qualityMax.name='maxQuality';qualityMax.setAttribute('aria-label','جودة السِلسو');qualityStatus.setAttribute('role','status');
  for(const [value,label] of [['1k','من غير جودة إضافية'],['2k','جودة عالية'],['4k','جودة خارقة']]){
   const option=n('option',null,label);option.value=value;qualityMax.append(option);
  }
@@ -78,11 +78,11 @@ async function admin(q){
    const out=await rpc('setReaderMaxQuality',{email:reader.email,maxQuality});
    if(q!==epoch||editing!==reader)return;
    if(out?.email!==reader.email||out.maxQuality!==maxQuality)throw Error('CONFLICT');
-   reader.maxQuality=out.maxQuality;qualityStatus.textContent='اتحفظت الجودة. صلاحيات الأعمال زي ما هي.';a11(qualityStatus.textContent);
+   reader.maxQuality=out.maxQuality;paintReaderQuality(reader);qualityStatus.textContent='اتحفظت الجودة. صلاحيات الأعمال زي ما هي.';a11(qualityStatus.textContent);
   }catch(e){if(q===epoch&&editing===reader)qualityStatus.textContent=labels[e.message]||labels.UNAVAILABLE}
   finally{saving=false;if(q===epoch&&editing===reader)syncQualityEditor();}
  };
- add(qualityEditor,formLabel('أعلى جودة إضافية',qualityMax),qualityNote,qualitySave,qualityStatus);
+ add(qualityEditor,formLabel('جودة السِلسو',qualityMax),qualityNote,qualitySave,qualityStatus);
  const confirmDelete=n('dialog','reader-delete-dialog');
  const deleteTitle=n('h2',null,'متأكد إنك عايز تحذف القارئ؟');deleteTitle.id='reader-delete-title';
  const deleteIdentity=n('p');deleteIdentity.id='reader-delete-identity';deleteIdentity.dir='auto';
@@ -103,6 +103,16 @@ async function admin(q){
  const status=g=>g.drivePending?'pending':!g.active?'revoked':g.endsAt&&g.endsAt<=Date.now()?'expired':'active';
  const statusText={active:'شغّال',expired:'منتهي',revoked:'مسحوب',pending:'معلّق'};
  const order=new Intl.Collator('ar',{sensitivity:'base',numeric:true});
+ const readerTitles=new WeakMap();
+ function paintReaderQuality(g){
+   const title=readerTitles.get(g);if(!title)return;
+   title.textContent=g.displayName||g.email;
+   const level=db.qualityGrants===true?normalizeQuality(g.maxQuality):'1k';
+   if(level==='2k'||level==='4k'){
+    const badge=n('span','reader-quality-suffix',level==='2k'?'(جودة عالية)':'(جودة خارقة)');badge.dir='rtl';
+    title.append(document.createTextNode(' '),badge);
+   }
+ }
  const dataset=db.grants.slice().sort((a,z)=>order.compare(a.displayName||a.email,z.displayName||z.email)).map(g=>({g,find:normalize((g.displayName||'')+' '+g.email)}));
  let page=0,focusBack;
  const prevPage=b('السابق',()=>{page--;drawReaders();}),nextPage=b('التالي',()=>{page++;drawReaders();});
@@ -144,7 +154,7 @@ async function admin(q){
    for(const {g} of rows){
      const row=n('div','reader-admin-row'),identity=n('div','reader-admin-identity'),state=status(g);
      const title=b(g.displayName||g.email,()=>openReader(g,title),'reader-admin-name');title.dir=g.displayName?'auto':'ltr';
-     identity.append(title);
+     readerTitles.set(g,title);paintReaderQuality(g);identity.append(title);
      if(g.displayName){const subtitle=n('small',null,g.email);subtitle.dir='ltr';identity.append(subtitle);}
      const badge=n('span','reader-admin-status',statusText[state]);badge.dataset.state=state;
      const change=b('عدّل',()=>openReader(g,change));change.setAttribute('aria-label','عدّل إذن '+(g.displayName||g.email));
