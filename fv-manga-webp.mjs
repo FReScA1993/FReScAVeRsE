@@ -1,21 +1,25 @@
+import {openPremiumCache} from './fv-premium-cache.mjs';
 import {getDocument, GlobalWorkerOptions, PDFDataRangeTransport} from './fv-pdf.min.mjs';
 GlobalWorkerOptions.workerSrc = new URL('./fv-pdf.worker.min.mjs', import.meta.url).href;
 const chunk = 512 * 1024;
 const arabic = new Intl.NumberFormat('ar-EG', {useGrouping:false});
-export async function showManga({area,length,signal,read,individual,onFatal}){
+export async function showManga({area,length,signal,read,individual,onFatal,demandOnly=false,heavy=false}){
+ const cache=demandOnly?await openPremiumCache(signal):null;
  const tasks = new Map();
  const opening = new Set();
  const canvases = new Map();
  const waiting = [];
- const webp=individual?.format==='image/webp';
+ const webp=individual?.format==='image/webp'||(demandOnly&&individual?.format==='image/png');
  const held=new Map();
  const inView = new Set(), imageJobs=new Set(), pendingReads=new Map();
- let activeReads=0,coverShown=false;
+ let activeReads=0,coverShown=false,scrollFrame=0;
+ const maxDecoded=12;
+ const maxDecodeJobs=demandOnly?1:Infinity;
  let task,rendering=false,observer,resize,resizeTimer,stopped=false;
  const fatal=err=>{ if(stopped||signal.aborted)return; stop();onFatal(err); };
  function stop(){
   if(stopped)return;
-  stopped=true;clearTimeout(resizeTimer);observer?.disconnect();resize?.disconnect();
+  stopped=true;cache?.close();clearTimeout(resizeTimer);cancelAnimationFrame(scrollFrame);observer?.disconnect();resize?.disconnect();
   for(const x of tasks.values())x.cancel();
   for(const item of held.values())if(item.url)URL.revokeObjectURL(item.url);
   held.clear();waiting.length=0;
@@ -58,7 +62,7 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
   if(stopped)return;
   for(;;){
    const next=[...pendingReads.values()].filter(x=>!x.started).sort((a,b)=>b.priority-a.priority||a.page-b.page)[0];
-   if(!next||activeReads>=(coverShown?(next.priority?3:2):1))break;
+   if(!next||activeReads>=(demandOnly?1:coverShown?(next.priority?3:2):1))break;
    next.started=true;activeReads++;
    Promise.resolve().then(()=>individual.read(next.page,signal)).then(next.resolve,next.reject).finally(()=>{
     activeReads--;pendingReads.delete(next.page);pump();
@@ -77,16 +81,18 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
  function preloadAll(){
   if(stopped||coverShown)return;
   coverShown=true;
-  for(let page=2;page<=count;page++)void stored(page,0).catch(()=>{});
+  if(!demandOnly)for(let page=2;page<=count;page++)void stored(page,0).catch(()=>{});
+  else queueDemand();
  }
  function stored(i,priority=0){
   if(webp&&pendingReads.has(i)){const job=pendingReads.get(i);job.priority=Math.max(job.priority,priority);pump();}
   if(!held.has(i)){
    const entry={ready:false,promise:null,url:null};
-   entry.promise=(webp?queueRead(i,priority):individual.read(i,signal)).then(v=>{
+   entry.promise=(webp?queueRead(i,priority):individual.read(i,signal)).then(async v=>{
     if(stopped||signal.aborted)throw new DOMException('Aborted','AbortError');
     entry.ready=true;
-    if(webp){entry.url=URL.createObjectURL(new Blob([v],{type:'image/webp'}));return entry.url;}
+    if(cache){await cache.put(i,v);return true;}
+    if(webp){const blob=new Blob([v],{type:individual.format});if(heavy)entry.blob=blob;entry.url=URL.createObjectURL(blob);return entry.url;}
     return v;
    }).catch(e=>{held.delete(i);throw e;});
    entry.promise.catch(()=>{});held.set(i,entry);
@@ -136,24 +142,69 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
  function evict(index){
   const slot=pages[index-1],canvas=canvases.get(index);
   if(!canvas||tasks.has(index))return;
+  const entry=held.get(index);if(cache&&entry?.url){URL.revokeObjectURL(entry.url);entry.url=null;}
   canvas.remove();
   if(canvas instanceof HTMLImageElement)canvas.removeAttribute('src');else{canvas.width=0;canvas.height=0;}canvases.delete(index);slot.removeAttribute('data-rendered');
  }
+ function demandPages(){
+  if(!demandOnly)return inView;
+  if(!coverShown)return new Set([1]);
+  const box=area.getBoundingClientRect(),mid=(box.top+box.bottom)/2;
+  const distance=i=>{const r=pages[i-1].getBoundingClientRect();return Math.abs((r.top+r.bottom)/2-mid)};
+  return new Set([...inView].sort((a,b)=>distance(a)-distance(b)).slice(0,maxDecoded));
+ }
+ function fullUltraIndex(wanted){
+  return cache&&(!heavy||Number(area.dataset.zoom)>1)?wanted.values().next().value:undefined;
+ }
+ async function previewUltraPage(i,url,w,h,blob){
+  const slot=pages[i-1],r=slot.getBoundingClientRect();
+  const scale=Math.min(1,(r.width||area.clientWidth)/w*Math.min(devicePixelRatio||1,1.5),Math.sqrt(950000/(w*h)));
+  const x=Math.max(1,Math.floor(w*scale)),y=Math.max(1,Math.floor(h*scale));
+  const c=document.createElement('canvas');c.width=x;c.height=y;c.setAttribute('aria-hidden','true');
+  const ctx=c.getContext('2d',{alpha:false});if(!ctx)throw Error('MISSING');
+  let bm;
+  try{if(typeof createImageBitmap==='function')bm=await createImageBitmap(blob,{resizeWidth:x,resizeHeight:y,resizeQuality:'high'});}catch(_){}
+  if(bm){try{ctx.drawImage(bm,0,0,x,y);}finally{bm.close();}}
+  else{
+   const im=new Image();try{im.src=url;await im.decode();ctx.drawImage(im,0,0,x,y);}finally{im.removeAttribute('src');}
+  }
+  return c;
+ }
+ function queueDemand(){
+  if(stopped||scrollFrame)return;
+  scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(stopped)return;const wanted=demandPages(),full=fullUltraIndex(wanted);
+   for(const [i,node] of canvases)if(!wanted.has(i)||(cache&&(i===full)!==(node.tagName==='IMG')))evict(i);
+   if(full!==undefined&&imageJobs.size<maxDecodeJobs)schedule(full);
+   for(const i of wanted){if(imageJobs.size>=maxDecodeJobs)break;schedule(i);}
+  });
+ }
+ if(demandOnly)area.addEventListener('scroll',queueDemand,{passive:true,signal});
  function schedule(i){
   if(stopped||canvases.has(i)||waiting.includes(i)||tasks.has(i)||imageJobs.has(i))return;
   if(webp){
    imageJobs.add(i);
    (async()=>{
-    const url=await stored(i,i===1?30:15);if(stopped||(!inView.has(i)&&i!==1))return;
-    const img=document.createElement('img');img.alt='';img.setAttribute('aria-hidden','true');img.draggable=false;
-    img.style.cssText='display:block;width:100%;height:auto';img.src=url;
-    await img.decode();
-    if(stopped||(!inView.has(i)&&i!==1))return;
+    let url=await stored(i,i===1?30:15);if(stopped||(!inView.has(i)&&i!==1))return;
     const [w,h]=individual.sizes?.[i-1]||[v.width,v.height];
-    if(img.naturalWidth!==w||img.naturalHeight!==h)throw Error('INVALID');
-    const slot=pages[i-1];slot.replaceChildren(img);slot.dataset.rendered='true';canvases.set(i,img);
+    let node,blob;
+    if(cache){const bytes=await cache.get(i);if(stopped)return;blob=new Blob([bytes],{type:individual.format});url=URL.createObjectURL(blob);held.get(i).url=url;}
+    const preview=cache&&i!==fullUltraIndex(demandPages());
+    if(preview)node=await previewUltraPage(i,url,w,h,blob);
+    else{
+     const img=document.createElement('img');img.alt='';img.setAttribute('aria-hidden','true');img.draggable=false;
+     img.style.cssText='display:block;width:100%;height:auto';img.src=url;
+     await img.decode();if(img.naturalWidth!==w||img.naturalHeight!==h)throw Error('INVALID');node=img;
+    }
+    if(cache&&preview){URL.revokeObjectURL(url);if(held.get(i)?.url===url)held.get(i).url=null;}
+    const wanted=demandOnly?demandPages():null;
+    if(stopped||(!inView.has(i)&&i!==1)||(wanted&&(!wanted.has(i)||(cache&&preview===(i===fullUltraIndex(wanted)))))){
+     if(cache&&held.get(i)?.url===url){URL.revokeObjectURL(url);held.get(i).url=null;}
+     if(node.tagName==='IMG')node.removeAttribute('src');else{node.width=0;node.height=0;}return;
+    }
+    if(demandOnly&&canvases.size>=maxDecoded){const used=[...canvases.keys()].find(j=>!wanted.has(j));if(used!==undefined)evict(used);else{if(cache&&held.get(i)?.url===url){URL.revokeObjectURL(url);held.get(i).url=null;}return;}}
+    const slot=pages[i-1];slot.replaceChildren(node);slot.dataset.rendered='true';canvases.set(i,node);
     if(i===1)preloadAll();
-   })().catch(e=>{if(i===1||inView.has(i))fatal(e);}).finally(()=>imageJobs.delete(i));
+   })().catch(e=>{if(cache||i===1||inView.has(i))fatal(e);}).finally(()=>{imageJobs.delete(i);if(demandOnly&&!stopped)queueDemand();});
    return;
   }
   waiting.push(i);void render();
@@ -199,8 +250,9 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
  observer=new IntersectionObserver(records=>{
   for(const r of records){
    const i=Number(r.target.dataset.page);
-   if(r.isIntersecting){inView.add(i);schedule(i);void warm(i);}
+   if(r.isIntersecting){inView.add(i);if(!demandOnly){schedule(i);void warm(i);}}
    else{inView.delete(i);const k=waiting.indexOf(i);if(k>=0)waiting.splice(k,1);if(!webp&&canvases.size>5)evict(i);}
+   if(demandOnly)queueDemand();
   }
  },{root:area,rootMargin:'35% 0px',threshold:0});
  for(const slot of pages)observer.observe(slot);
@@ -214,6 +266,7 @@ export async function showManga({area,length,signal,read,individual,onFatal}){
  schedule(1);
  let last=stack.clientWidth;
  resize=new ResizeObserver(()=>{
+  if(heavy){queueDemand();return;}
   if(webp)return;
   const w=stack.clientWidth;if(Math.abs(w-last)<30)return;last=w;
   clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{
