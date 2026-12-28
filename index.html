@@ -538,7 +538,7 @@ function a11(text){$('#announce').textContent=text}
 function shell(cl='shell'){const x=n('section',cl);content.replaceChildren(x);return x}
 // Opt-in transport capabilities. The server still authenticates every read.
 // Add a title only after its matching transport and artwork are ready.
-const FV_PACKED_MANGA = new Map([['master', 12], ['mahwoos', 1]]);
+const FV_PACKED_MANGA = new Map([['master', 24], ['hunter', 20], ['ghoul', 25], ['mahwoos', 25]]);
 const FV_CANVAS_NOVELS = new Set(['master', 'hunter', 'ghoul', 'mahwoos']);
 
 function usesPackedManga(id, chapter) {
@@ -2231,11 +2231,66 @@ async function admin(q){
  pagination.append(prevPage,nextPage);
  readers.append(editBox,add(n('div','reader-admin-tools'),query,filter),count,grid,pagination);
  const tabs=n('nav','controls reader-admin-tabs');tabs.setAttribute('aria-label','أقسام إدارة الوصول');
- const panels=[readers,create,publication];
- const switches=['القرّاء','إضافة قارئ','نشر الأعمال'].map((label,i)=>b(label,()=>show(i)));
+ const chapterRelease=n('section'),chapterForm=n('form','adminform'),releaseBook=n('select'),releaseSlot=n('select'),releasePack=field('chapterPack','text','لينك باك القراية على الدرايف'),releaseButton=submit('انشر الفصل'),releaseStatus=n('p','status'),releaseSummary=n('p','quiet');
+ releasePack.dir='ltr';releasePack.maxLength=500;releasePack.required=true;
+ releaseStatus.setAttribute('role','status');
+ let releaseWorks=null,releaseLoading=false,chapterWriting=false;
+ const releaseLabels={INVALID:'لينك الباك أو رقم الفصل مش صحيح.',NOT_FOUND:'ملقناش الباك في المجلد الخاص بده.',MISSING:'الباك أو الكفر أو بيانات الفصل مش جاهزة. الفصل لسه مخفي.',DENIED:'نشر الفصول متاح للمالك بس.',CONFLICT:'حالة الفصل اتغيّرت. افتح القسم تاني عشان تراجعها.'};
+ const pickedBook=()=>releaseWorks?.find(w=>w.id===releaseBook.value);
+ const pickedSlot=()=>pickedBook()?.slots?.find(s=>String(s.chapter)===releaseSlot.value);
+ function syncRelease(){
+  const w=pickedBook(),s=pickedSlot(),locked=!s||s.state==='live'||chapterWriting;
+  releaseBook.disabled=!releaseWorks?.length||chapterWriting;releaseSlot.disabled=!w||chapterWriting;
+  releasePack.disabled=locked;releaseButton.disabled=locked||!releasePack.value.trim();
+  releaseSummary.textContent=s?.state==='live'?'الفصل منشور'+(s.title?' · '+s.title:''):s?'الفصل مخفي لحد ما الباك والكفر يتراجعوا ويتنشر.':'';
+ }
+ function drawReleaseSlots(preferred=''){
+  const w=pickedBook();releaseSlot.replaceChildren();
+  for(const s of w?.slots||[]){const o=n('option',null,'الفصل '+arabicNum.format(s.chapter)+' · '+(s.state==='live'?'منشور':'مخفي'));o.value=String(s.chapter);releaseSlot.append(o)}
+  if(preferred&&Array.from(releaseSlot.options).some(o=>o.value===preferred))releaseSlot.value=preferred;
+  else{const first=w?.slots?.find(s=>s.state!=='live');if(first)releaseSlot.value=String(first.chapter)}
+  syncRelease();
+ }
+ async function loadChapterReleases(){
+  if(releaseLoading||chapterWriting)return;
+  releaseLoading=true;releaseStatus.textContent='بنفحص أماكن الفصول…';syncRelease();
+  try{
+   const priorBook=releaseBook.value,priorSlot=releaseSlot.value,result=await rpc('chapterReleases');
+   if(q!==epoch)return;
+   releaseWorks=Array.isArray(result?.works)?result.works:[];
+   releaseBook.replaceChildren();
+   for(const w of releaseWorks){const o=n('option',null,w.title);o.value=w.id;releaseBook.append(o)}
+   if(releaseWorks.some(w=>w.id===priorBook))releaseBook.value=priorBook;
+   drawReleaseSlots(priorSlot);
+   releaseStatus.textContent=releaseWorks.length?'':'مفيش أعمال منشورة جاهزة لتجهيز فصول السِلسو.';
+  }catch(e){if(q===epoch)releaseStatus.textContent=releaseLabels[e.message]||labels.UNAVAILABLE}
+  finally{releaseLoading=false;syncRelease()}
+ }
+ releaseBook.onchange=()=>{releasePack.value='';releaseStatus.textContent='';drawReleaseSlots()};
+ releaseSlot.onchange=()=>{releasePack.value='';releaseStatus.textContent='';syncRelease()};
+ releasePack.oninput=syncRelease;
+ chapterForm.onsubmit=async e=>{
+  e.preventDefault();const w=pickedBook(),s=pickedSlot(),pack=releasePack.value.trim();
+  if(chapterWriting||!w||!s||s.state==='live'||!pack)return;
+  chapterWriting=true;syncRelease();releaseStatus.textContent='بنراجع الباك والكفر قبل النشر…';
+  try{
+   const out=await rpc('publishChapter',{id:w.id,chapter:s.chapter,pack});
+   if(q!==epoch)return;
+   if(out?.state!=='live'||out.id!==w.id||Number(out.chapter)!==s.chapter)throw Error('CONFLICT');
+   Object.assign(s,out);releasePack.value='';drawReleaseSlots(String(s.chapter));
+   releaseStatus.textContent='اتنشر الفصل '+arabicNum.format(s.chapter)+'.';a11(releaseStatus.textContent);
+  }catch(e){if(q===epoch)releaseStatus.textContent=releaseLabels[e.message]||labels.UNAVAILABLE}
+  finally{chapterWriting=false;syncRelease()}
+ };
+ add(chapterForm,formLabel('العمل',releaseBook),formLabel('الفصل',releaseSlot),releaseSummary,formLabel('لينك باك القراية',releasePack),releaseButton,releaseStatus);
+ add(chapterRelease,n('h2',null,'نشر فصل سِلسو'),n('p','quiet','اختار العمل والفصل وحط لينك الباك. الكفر بيتربط من مكانه، والفصل مش بيظهر قبل ما يبقى جاهز.'),chapterForm);
+ syncRelease();
+ const panels=[readers,create,publication,chapterRelease];
+ const switches=['القرّاء','إضافة قارئ','نشر الأعمال','نشر فصل سِلسو'].map((label,i)=>b(label,()=>show(i)));
  function show(i){
-   if(saving)return;
+   if(saving||chapterWriting)return;
    resetEditor();editBox.hidden=true;
+   if(i===3)void loadChapterReleases();
    if(i===1)create.append(form);
    panels.forEach((p,j)=>{p.hidden=i!==j;switches[j].classList.toggle('primary',i===j);switches[j].setAttribute('aria-pressed',String(i===j));});
  }
@@ -2253,7 +2308,7 @@ async function admin(q){
  bind.onsubmit=async e=>{e.preventDefault();try{await rpc('bindNovel',{id:book.value,file:drive.value});go('admin',false)}catch(e){bindResult.textContent=labels[e.message]||labels.UNAVAILABLE}};
  publication.append(display('نشر الأعمال','publishing','','h2'),n('p','quiet','المعالم الخافتة تفضل في مكانها. العنوان يظهر عند النشر، وفتح العمل حسب إذن القارئ.'),pub,display('ربط رواية','bind','','h2'),bind);
  const adminCss='.reader-admin-tabs{margin:0 0 1rem;gap:.5rem}.reader-admin-tabs .primary{border-color:#69a5dd}.reader-admin-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(6rem,auto);gap:.55rem}.reader-admin-tools input{width:100%;min-width:0}.reader-admin-grid{border-top:1px solid var(--outline)}.reader-admin-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.5rem;padding:.52rem .1rem;border-bottom:1px solid var(--outline)}.reader-admin-name{display:block;max-width:100%;padding:.24rem 0;background:none;border:0;text-align:start;overflow-wrap:anywhere;color:var(--ink);font-weight:700;min-height:36px}.reader-admin-identity small{display:block;text-align:right;overflow-wrap:anywhere}.reader-admin-status{padding:.15rem .45rem;border:1px solid var(--outline);color:var(--muted);white-space:nowrap}.reader-admin-status[data-state=active]{color:#9bdac2}.reader-admin-status[data-state=pending]{color:#ffceb0}.reader-admin-edit{margin:0 0 1.1rem;scroll-margin-top:75px}.reader-admin-edit .controls{margin-top:.55rem}.reader-admin-pager{margin-top:.8rem}.reader-admin-row .control{padding:.35rem .7rem}@media(max-width:350px){.reader-admin-row{gap:.35rem}.reader-admin-status{padding:.12rem .24rem}}';
- add(x,n('style',null,adminCss),tabs,st,readers,create,publication);
+ add(x,n('style',null,adminCss),tabs,st,readers,create,publication,chapterRelease);
  show(0);drawReaders();
 }
 (()=>{
