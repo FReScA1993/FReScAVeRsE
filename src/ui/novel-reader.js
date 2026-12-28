@@ -142,7 +142,10 @@ async function mountFrescaNovel({
   states.clear();
   for(const sh of sheets)delete sh.dataset.state;
  }
- function fit(){return Math.max(170,Math.min(778,scroll.clientWidth-24));}
+ function fit(){
+  const outsideGutter=matchMedia('(max-width:760px)').matches?0:24;
+  return Math.max(170,Math.min(778,scroll.clientWidth-outsideGutter));
+ }
  function selectedPage(sh){const sel=window.getSelection();return !!sel&&!sel.isCollapsed&&sel.rangeCount&&sel.getRangeAt(0).intersectsNode(sh);}
  function nearVisible(sh){const a=scroll.getBoundingClientRect(),b=sh.getBoundingClientRect();return b.bottom>a.top-a.height*.7&&b.top<a.bottom+a.height*.7;}
  function render(n){
