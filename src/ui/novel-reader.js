@@ -28,6 +28,8 @@ async function mountFrescaNovel({
   const fit=h==='عرض الشاشة';const b=make('button',fit?'fv-novel-icon':null,fit?'':txt);if(fit)b.append(toolIcon('width'));b.type='button';b.title=h;b.setAttribute('aria-label',h);b.disabled=true;
   b.addEventListener('click',fn,{signal:s});tools.append(b);return b;
  });
+ const onIPad=/\biPad\b/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const minZoom=onIPad ? 0.35 : 1;
  let task,doc,IO,RO,paintFrame=0,generation=0,zoom=1,base=0,firstView,lib,fatalError=null,closed=false,current=0,previousRenderWidth=0;
  const theme=make('button','fv-novel-theme fv-novel-icon');theme.type='button';theme.disabled=true;
  const themeKey='fresca-novel-paper-v1';
@@ -143,6 +145,7 @@ async function mountFrescaNovel({
   for(const sh of sheets)delete sh.dataset.state;
  }
  function fit(){
+  if(onIPad)return scroll.clientWidth;
   const outsideGutter=matchMedia('(max-width:760px)').matches?0:24;
   return Math.max(170,Math.min(778,scroll.clientWidth-outsideGutter));
  }
@@ -211,7 +214,7 @@ async function mountFrescaNovel({
  }
  function setZoom(v){
   if(!doc||fatalError)return;finishMarkReturn(false);
-  zoom=Math.max(1,Math.min(2.5,v));reader.dataset.zoom=String(zoom.toFixed(2));buttons[0].disabled=zoom<=1;buttons[2].disabled=zoom>=2.5;
+  zoom=Math.max(minZoom,Math.min(2.5,v));reader.dataset.zoom=String(zoom.toFixed(2));buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=2.5;
   buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size();
   status.textContent='تكبير '+Math.round(zoom*100)+'٪';
  }
@@ -224,13 +227,13 @@ async function mountFrescaNovel({
  number.addEventListener('change',jump,{signal:s});scroll.addEventListener('scroll',()=>{pinMarkReturn();queuePosition()},{passive:true,signal:s});
  fvReaderPinch(scroll,()=>zoom,(value,x,y)=>{
    if(!doc||!firstView||fatalError)return;
-   const next=Math.max(1,Math.min(2.5,value));
+   const next=Math.max(minZoom,Math.min(2.5,value));
    if(Math.abs(next-zoom)<.005)return;
    fvScaleAround(scroll,sheets,x,y,()=>{
     zoom=next;reader.dataset.zoom=String(zoom.toFixed(2));
     stack.style.setProperty('--page-width',Math.round(fit()*zoom)+'px');
    });
- },()=>{if(doc&&!fatalError){buttons[0].disabled=zoom<=1;buttons[2].disabled=zoom>=2.5;buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size(false);queuePosition();}},s);
+ },()=>{if(doc&&!fatalError){buttons[0].disabled=zoom<=minZoom;buttons[2].disabled=zoom>=2.5;buttons[1].title='عرض الشاشة ('+Math.round(zoom*100)+'٪)';size(false);queuePosition();}},s);
  scroll.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.target!==scroll)return;if(e.key==='+'||e.key==='='){e.preventDefault();setZoom(zoom*1.22);}else if(e.key==='-'){e.preventDefault();setZoom(zoom/1.22);}else if(e.key==='0'){e.preventDefault();setZoom(1);}},{signal:s});
  try{
   const [module,src]=await Promise.all([import(pdfModule),getBytes(s)]);if(!open())return cleanup;
@@ -242,7 +245,7 @@ async function mountFrescaNovel({
   const p=await doc.getPage(1);if(!open())return cleanup;firstView=p.getViewport({scale:1});
   stack.style.setProperty('--paper-ratio',String(firstView.width/firstView.height));
   for(let n=1;n<=doc.numPages;n++){const page=make('section','fv-novel-sheet');page.dataset.page=String(n);page.setAttribute('aria-label','الصفحة '+n);sheets.push(page);stack.append(page);}
-  number.max=String(sheets.length);number.disabled=false;total.textContent=' / '+sheets.length;buttons.forEach(b=>b.disabled=false);theme.disabled=sheets.length<2;buttons[0].disabled=true;
+  number.max=String(sheets.length);number.disabled=false;total.textContent=' / '+sheets.length;buttons.forEach(b=>b.disabled=false);theme.disabled=sheets.length<2;buttons[0].disabled=zoom<=minZoom;
   reader.dataset.totalPages=String(sheets.length);reader.dataset.zoom='1.00';scroll.replaceChildren(stack);size(false);if(readingKey){restorePlace(loadPlace(''));placeReady=true;markBtn.disabled=false;returnBtn.disabled=!loadPlace(':mark');if(!returnBtn.disabled)markBtn.dataset.saved='true';}
   if('IntersectionObserver' in window){IO=new IntersectionObserver(entries=>{
    for(const entry of entries){const n=Number(entry.target.dataset.page)-1;if(entry.isIntersecting){wanted.add(n);if(Math.abs(n-visibleIndex())<=3)render(n);}else wanted.delete(n);}

@@ -1,6 +1,7 @@
 (()=>{
  const bar=document.querySelector('body>header'),menu=$('#nav'),body=document.body;
  const readerSelector='#content>.document-inline .fv-novel-scroll,#content>.document-inline .document-field.manga-progressive';
+ const isTouchReaderDevice=/\b(?:iPhone|iPad|iPod|Android)\b/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const pos=source=>source===window?Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-document.documentElement.clientHeight)):
    Math.max(0,Math.min(source.scrollTop,source.scrollHeight-source.clientHeight));
  const state=new WeakMap(),reveal=()=>body.classList.remove('fv-nav-tucked');
@@ -9,6 +10,10 @@
   const y=pos(source),old=state.get(source)||{y:source===window?y:0,dir:0,travel:0,intent:0};
   const delta=y-old.y;old.y=y;state.set(source,old);
   if(source!==window&&(source.dataset.fvPinching==='true'||(!old.intent||performance.now()-old.intent>1600))){old.dir=0;old.travel=0;return;}
+  // A touch pan must not move the viewport under a zoomed novel page.
+  if(source!==window&&old.touch&&isTouchReaderDevice&&source.matches('.fv-novel-scroll')&&Number(source.closest('.fv-novel')?.dataset.zoom)>1){
+   old.dir=0;old.travel=0;return;
+  }
   const inner=!!document.querySelector(readerSelector);
   if(source===window&&inner)return;
   if(y<24||!menu.hidden||bar.querySelector(':focus-visible')){reveal();old.dir=0;old.travel=0;return;}
@@ -20,7 +25,7 @@
  for(const type of ['wheel','touchstart','touchmove','pointerdown','keydown'])document.addEventListener(type,e=>{
    const el=e.target instanceof Element&&e.target.closest(readerSelector);if(!el||e.touches?.length>1)return;
    if(type==='keydown'&&!['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(e.key))return;
-   const old=state.get(el)||{y:pos(el),dir:0,travel:0,intent:0};old.intent=performance.now();state.set(el,old);
+   const old=state.get(el)||{y:pos(el),dir:0,travel:0,intent:0};old.intent=performance.now();old.touch=type==='touchstart'||type==='touchmove'||(type==='pointerdown'&&e.pointerType==='touch');state.set(el,old);
  },{capture:true,passive:true});
  window.addEventListener('scroll',e=>{
   const source=e.target===document||e.target===window?window:e.target;
