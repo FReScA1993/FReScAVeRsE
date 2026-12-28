@@ -9,6 +9,10 @@
   const y=pos(source),old=state.get(source)||{y:source===window?y:0,dir:0,travel:0,intent:0};
   const delta=y-old.y;old.y=y;state.set(source,old);
   if(source!==window&&(source.dataset.fvPinching==='true'||(!old.intent||performance.now()-old.intent>1600))){old.dir=0;old.travel=0;return;}
+  // A touch pan must not move the viewport under a zoomed novel page.
+  if(source!==window&&old.touch&&source.matches('.fv-novel-scroll')&&Number(source.closest('.fv-novel')?.dataset.zoom)>1){
+   old.dir=0;old.travel=0;return;
+  }
   const inner=!!document.querySelector(readerSelector);
   if(source===window&&inner)return;
   if(y<24||!menu.hidden||bar.querySelector(':focus-visible')){reveal();old.dir=0;old.travel=0;return;}
@@ -20,7 +24,7 @@
  for(const type of ['wheel','touchstart','touchmove','pointerdown','keydown'])document.addEventListener(type,e=>{
    const el=e.target instanceof Element&&e.target.closest(readerSelector);if(!el||e.touches?.length>1)return;
    if(type==='keydown'&&!['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(e.key))return;
-   const old=state.get(el)||{y:pos(el),dir:0,travel:0,intent:0};old.intent=performance.now();state.set(el,old);
+   const old=state.get(el)||{y:pos(el),dir:0,travel:0,intent:0};old.intent=performance.now();old.touch=type==='touchstart'||type==='touchmove'||(type==='pointerdown'&&e.pointerType==='touch');state.set(el,old);
  },{capture:true,passive:true});
  window.addEventListener('scroll',e=>{
   const source=e.target===document||e.target===window?window:e.target;
