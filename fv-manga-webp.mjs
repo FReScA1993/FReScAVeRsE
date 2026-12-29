@@ -1,10 +1,9 @@
-import {openPremiumCache} from './fv-premium-cache.mjs';
 import {getDocument, GlobalWorkerOptions, PDFDataRangeTransport} from './fv-pdf.min.mjs';
 GlobalWorkerOptions.workerSrc = new URL('./fv-pdf.worker.min.mjs', import.meta.url).href;
 const chunk = 512 * 1024;
 const arabic = new Intl.NumberFormat('ar-EG', {useGrouping:false});
-export async function showManga({area,length,signal,read,individual,onFatal,demandOnly=false,heavy=false}){
- const cache=demandOnly?await openPremiumCache(signal):null;
+export async function showManga({area,length,signal,read,individual,onFatal,demandOnly=false}){
+ signal.throwIfAborted();
  const tasks = new Map();
  const opening = new Set();
  const canvases = new Map();
@@ -12,15 +11,13 @@ export async function showManga({area,length,signal,read,individual,onFatal,dema
  const webp=individual?.format==='image/webp'||(demandOnly&&individual?.format==='image/png');
  const held=new Map();
  const inView = new Set(), imageJobs=new Set(), pendingReads=new Map();
- let activeReads=0,coverShown=false,scrollFrame=0,premiumFocus=heavy?undefined:1;
- let diskWork=Promise.resolve(),premiumNative=null;
+ let activeReads=0,coverShown=false,scrollFrame=0;
  const maxDecoded=12;
- const maxDecodeJobs=demandOnly?1:Infinity;
  let task,rendering=false,observer,resize,resizeTimer,stopped=false;
  const fatal=err=>{ if(stopped||signal.aborted)return; stop();onFatal(err); };
  function stop(){
   if(stopped)return;
-  stopped=true;releasePremiumNative();cache?.close();clearTimeout(resizeTimer);cancelAnimationFrame(scrollFrame);observer?.disconnect();resize?.disconnect();
+  stopped=true;clearTimeout(resizeTimer);cancelAnimationFrame(scrollFrame);observer?.disconnect();resize?.disconnect();
   for(const x of tasks.values())x.cancel();
   for(const item of held.values())if(item.url)URL.revokeObjectURL(item.url);
   held.clear();waiting.length=0;
@@ -65,7 +62,7 @@ export async function showManga({area,length,signal,read,individual,onFatal,dema
    const next=[...pendingReads.values()].filter(x=>!x.started).sort((a,b)=>b.priority-a.priority||a.page-b.page)[0];
    if(!next||activeReads>=(demandOnly?1:coverShown?(next.priority?3:2):1))break;
    next.started=true;activeReads++;
-   Promise.resolve().then(()=>demandOnly?diskWork.then(()=>{signal.throwIfAborted();return individual.read(next.page,signal)}):individual.read(next.page,signal)).then(next.resolve,next.reject).finally(()=>{
+   Promise.resolve().then(()=>individual.read(next.page,signal)).then(next.resolve,next.reject).finally(()=>{
     activeReads--;pendingReads.delete(next.page);pump();
    });
   }
@@ -92,15 +89,7 @@ export async function showManga({area,length,signal,read,individual,onFatal,dema
    entry.promise=(webp?queueRead(i,priority):individual.read(i,signal)).then(async v=>{
     if(stopped||signal.aborted)throw new DOMException('Aborted','AbortError');
     entry.ready=true;
-    if(cache){
-     entry.bytes=v;
-     // Paint the first occurrence from bytes already downloaded. Keep only one disk write
-     // active; revisits use its encrypted stored original, never another network request.
-     diskWork=cache.put(i,v).then(()=>{entry.bytes=null;}).catch(e=>{fatal(e);throw e;});
-     void diskWork.catch(()=>{});
-     return true;
-    }
-    if(webp){const blob=new Blob([v],{type:individual.format});if(heavy)entry.blob=blob;entry.url=URL.createObjectURL(blob);return entry.url;}
+    if(webp){entry.url=URL.createObjectURL(new Blob([v],{type:individual.format}));return entry.url;}
     return v;
    }).catch(e=>{held.delete(i);throw e;});
    entry.promise.catch(()=>{});held.set(i,entry);
@@ -143,7 +132,6 @@ export async function showManga({area,length,signal,read,individual,onFatal,dema
   const size=individual?.sizes?.[i-1]||[v.width,v.height];
   slot.style.aspectRatio=size[0]+' / '+size[1];
   if(webp)slot.style.contentVisibility='auto';
-  if(cache)slot.style.position='relative';
   slot.setAttribute('role','img');slot.setAttribute('aria-label','صفحة '+arabic.format(i)+' من '+arabic.format(count));
   pages.push(slot);stack.append(slot);
  }
@@ -161,109 +149,30 @@ export async function showManga({area,length,signal,read,individual,onFatal,dema
   const distance=i=>{const r=pages[i-1].getBoundingClientRect();return Math.abs((r.top+r.bottom)/2-mid)};
   return new Set([...inView].sort((a,b)=>distance(a)-distance(b)).slice(0,maxDecoded));
  }
- function choosePremiumFocus(wanted){
-  if(!cache||(heavy&&Number(area.dataset.zoom)<=1))return;
-  const candidate=wanted.values().next().value;
-  if(candidate===undefined||premiumFocus===undefined||!wanted.has(premiumFocus))return candidate;
-  const view=area.getBoundingClientRect(),r=pages[premiumFocus-1].getBoundingClientRect();
-  const covered=Math.max(0,Math.min(view.bottom,r.bottom)-Math.max(view.top,r.top));
-  // Never churn full-size buffers just because the center crosses a boundary.
-  return covered>=Math.min(view.height,r.height)*.28?premiumFocus:candidate;
- }
- function previewCanvas(i,w,h){
-  const r=pages[i-1].getBoundingClientRect();
-  // Keep a stable painted representation for each visited page under one global budget.
-  // The focused overlay below still uses the original decoded raster.
-  const pixelBudget=Math.min(950000,Math.floor((32*1024*1024)/4/count));
-  const scale=Math.min(1,(r.width||area.clientWidth)/w*Math.min(devicePixelRatio||1,1.5),Math.sqrt(pixelBudget/(w*h)));
-  const c=document.createElement('canvas');c.width=Math.max(1,Math.floor(w*scale));c.height=Math.max(1,Math.floor(h*scale));c.setAttribute('aria-hidden','true');
-  const ctx=c.getContext('2d',{alpha:false});if(!ctx)throw Error('MISSING');
-  return {c,ctx};
- }
- async function previewUltraPage(i,url,w,h,blob){
-  const {c,ctx}=previewCanvas(i,w,h);
-  let bm;
-  try{if(typeof createImageBitmap==='function')bm=await createImageBitmap(blob,{resizeWidth:c.width,resizeHeight:c.height,resizeQuality:'high'});}catch(_){}
-  if(bm){try{ctx.drawImage(bm,0,0,c.width,c.height);}finally{bm.close();}}
-  else{
-   const im=new Image();try{im.src=url;await im.decode();ctx.drawImage(im,0,0,c.width,c.height);}finally{im.removeAttribute('src');}
-  }
-  return c;
- }
- function releasePremiumNative(){
-  if(!premiumNative)return;
-  const {i,node,url}=premiumNative;premiumNative=null;
-  node.remove();node.removeAttribute('src');URL.revokeObjectURL(url);
-  if(held.get(i)?.url===url)held.get(i).url=null;
- }
  function queueDemand(){
   if(stopped||scrollFrame)return;
-  scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(stopped)return;
-   try{
-    const wanted=demandPages();premiumFocus=choosePremiumFocus(wanted);
-    // The canvas beneath stays mounted and painted even when focus leaves a page.
-    if(premiumNative&&premiumNative.i!==premiumFocus)releasePremiumNative();
-    // A local fidelity upgrade does not enqueue network work. Fetch newly demanded
-    // pages in ascending order, without forcing a jump to load all skipped pages.
-    if(premiumFocus!==undefined&&canvases.has(premiumFocus)&&imageJobs.size<maxDecodeJobs)schedule(premiumFocus);
-    for(const i of [...wanted].sort((a,b)=>a-b)){
-     if(imageJobs.size>=maxDecodeJobs)break;
-     if(!canvases.has(i))schedule(i);
-    }
-   }catch(e){fatal(e)}
+  scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(stopped||imageJobs.size)return;
+   const next=[...demandPages()].sort((a,b)=>a-b).find(i=>!canvases.has(i));
+   if(next!==undefined)schedule(next);
   });
  }
  if(demandOnly)area.addEventListener('scroll',queueDemand,{passive:true,signal});
- async function schedulePremium(i){
-  await stored(i,i===1?30:15);if(stopped)return;
-  const entry=held.get(i),bytes=entry.bytes||await cache.get(i);if(stopped)return;
-  const blob=new Blob([bytes],{type:individual.format}),url=URL.createObjectURL(blob);
-  entry.url=url;
-  let img;
-  try{
-   const [w,h]=individual.sizes[i-1],slot=pages[i-1],focus=i===premiumFocus;
-   if(focus){
-    img=document.createElement('img');img.alt='';img.setAttribute('aria-hidden','true');img.draggable=false;
-    img.style.cssText='display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none';
-    img.src=url;await img.decode();if(img.naturalWidth!==w||img.naturalHeight!==h)throw Error('INVALID');
-   }
-   if(stopped)return;
-   if(!canvases.has(i)){
-    let backing;
-    if(img){const {c,ctx}=previewCanvas(i,w,h);ctx.drawImage(img,0,0,c.width,c.height);backing=c;}
-    else backing=await previewUltraPage(i,url,w,h,blob);
-    if(stopped){backing.width=0;backing.height=0;return;}
-    slot.append(backing);canvases.set(i,backing);slot.dataset.rendered='true';
-   }
-   if(img&&i===premiumFocus){
-    releasePremiumNative();slot.append(img);premiumNative={i,node:img,url};
-   }
-   if(i===1)preloadAll();
-  }finally{
-   if(premiumNative?.url!==url){img?.removeAttribute('src');URL.revokeObjectURL(url);if(entry.url===url)entry.url=null;}
-  }
- }
  function schedule(i){
-  if(stopped||waiting.includes(i)||tasks.has(i)||imageJobs.has(i))return;
-  if(cache){
-   if(canvases.has(i)&&(i!==premiumFocus||premiumNative?.i===i))return;
-   imageJobs.add(i);
-   schedulePremium(i).catch(fatal).finally(()=>{imageJobs.delete(i);if(!stopped)queueDemand();});
-   return;
-  }
-  if(canvases.has(i))return;
+  if(stopped||canvases.has(i)||waiting.includes(i)||tasks.has(i)||imageJobs.has(i)||(demandOnly&&imageJobs.size))return;
   if(webp){
    imageJobs.add(i);
    (async()=>{
-    const url=await stored(i,i===1?30:15);if(stopped||(!inView.has(i)&&i!==1))return;
+    const url=await stored(i,i===1?30:15);if(stopped)return;
     const [w,h]=individual.sizes?.[i-1]||[v.width,v.height];
     const img=document.createElement('img');img.alt='';img.setAttribute('aria-hidden','true');img.draggable=false;
     img.style.cssText='display:block;width:100%;height:auto';img.src=url;
     await img.decode();if(img.naturalWidth!==w||img.naturalHeight!==h)throw Error('INVALID');
-    if(stopped||(!inView.has(i)&&i!==1)){img.removeAttribute('src');return;}
+    if(stopped){img.removeAttribute('src');return;}
+    // Each image keeps its native source and DOM node until the chapter closes.
+    // The browser can manage off-screen decoded pixels without a second fetch or canvas.
     const slot=pages[i-1];slot.replaceChildren(img);slot.dataset.rendered='true';canvases.set(i,img);
     if(i===1)preloadAll();
-   })().catch(e=>{if(i===1||inView.has(i))fatal(e);}).finally(()=>{imageJobs.delete(i);});
+   })().catch(e=>{if(demandOnly||i===1||inView.has(i))fatal(e);}).finally(()=>{imageJobs.delete(i);if(demandOnly&&!stopped)queueDemand();});
    return;
   }
   waiting.push(i);void render();
