@@ -88,7 +88,7 @@ async function reader(id,kind,chapter,q,quality=''){
    if(finished||q!==epoch)return;
    if(!meta||!['image/webp','image/png'].includes(meta.format)||typeof meta.title!=='string'||typeof meta.rev!=='string'||!meta.rev||
       !Number.isSafeInteger(meta.count)||meta.count<1||meta.count>100||!Array.isArray(meta.sizes)||meta.sizes.length!==meta.count||
-      !meta.sizes.every(s=>Array.isArray(s)&&s.length===2&&s.every(v=>Number.isSafeInteger(v)&&v>0&&v<=8000)&&s[0]*s[1]<=(quality==='ultra'?25165824:24000000)))throw Error('UNAVAILABLE');
+      !meta.sizes.every(s=>Array.isArray(s)&&s.length===2&&s.every(v=>Number.isSafeInteger(v)&&v>0&&v<=(quality==='ultra'?8192:8000))&&s[0]*s[1]<=(quality==='ultra'?38000000:24000000)))throw Error('UNAVAILABLE');
    const multipart=meta.chunkSize!==undefined||meta.pageLengths!==undefined;
    if(meta.format==='image/png'&&!multipart)throw Error('UNAVAILABLE');
    if(multipart&&(!Number.isSafeInteger(meta.chunkSize)||meta.chunkSize<262144||meta.chunkSize>4194304||
