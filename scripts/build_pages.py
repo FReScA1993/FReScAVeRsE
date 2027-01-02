@@ -52,3 +52,14 @@ for route in sorted(routes):
     file=root/route/'index.html'
     file.parent.mkdir(parents=True,exist_ok=True)
     file.write_text(entry,encoding='utf-8')
+
+# Public Google OAuth branding documents; no app shell or protected route override.
+for route in ('oauth-info', 'privacy-policy', 'terms-of-use'):
+    source = Path('public-info') / route / 'index.html'
+    destination = root / route / 'index.html'
+    if destination.exists() or route in routes:
+        raise SystemExit('Public information route collides with app route: ' + route)
+    if not source.is_file() or source.is_symlink():
+        raise SystemExit('Missing public information document: ' + str(source))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    copyfile(source, destination)
